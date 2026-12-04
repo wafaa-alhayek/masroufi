@@ -298,6 +298,76 @@ class PriceObservation(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class ReceiptLineState(str, Enum):
+    """Where one receipt line stands.
+
+    `MATCHED` was decided by the app: an exact catalogue name, or the matcher
+    above the confidence threshold. `ASK` waits for the household. Only their
+    answer makes a line `CONFIRMED` or `NOT_AN_ITEM`, and nothing the app does
+    later overwrites it.
+    """
+
+    MATCHED = "matched"
+    ASK = "ask"
+    UNMATCHED = "unmatched"
+    CONFIRMED = "confirmed"
+    NOT_AN_ITEM = "not_an_item"
+
+
+class Receipt(SQLModel, table=True):
+    """One shop receipt, read from the text the phone's OCR produced.
+
+    The photo never reaches the server; only its text does. That text is kept,
+    with long numbers redacted, so a wrong reading can be traced to what the
+    OCR actually saw.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    shop: str = Field(default="", description="As printed at the top, if anything was.")
+    vendor_id: int | None = Field(default=None, foreign_key="vendor.id", index=True)
+    bought_on: date = Field(index=True)
+    date_from: str = Field(
+        default="receipt",
+        description="receipt: printed on it. capture: when the photo was taken. "
+        "upload: neither was known, so the day it arrived.",
+    )
+    total: float | None = Field(default=None, description="The printed total, if found.")
+    lines_total: float = 0.0
+    adds_up: bool | None = Field(
+        default=None,
+        description="Whether the lines add up to the printed total. False usually "
+        "means the OCR missed or misread a line. None when no total was found.",
+    )
+    currency: Currency = Currency.ILS
+    text: str = Field(default="", description="The OCR text, long numbers redacted.")
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class ReceiptLine(SQLModel, table=True):
+    """One bought thing on a receipt, and what it was matched to."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    receipt_id: int = Field(foreign_key="receipt.id", index=True)
+    position: int
+    text: str = Field(description="The line as read, long numbers redacted.")
+    name: str = Field(default="", description="The line without its price, used for matching.")
+    amount: float = Field(description="What the line cost in total.")
+    count: float | None = Field(default=None, description="From «2 × 4.50», when printed.")
+
+    item_id: int | None = Field(default=None, foreign_key="item.id", index=True)
+    quantity: float | None = Field(
+        default=None, description="In the item's own unit. None when the line does not say."
+    )
+    state: ReceiptLineState = Field(default=ReceiptLineState.ASK, index=True)
+    method: str = Field(default="", description="rule, model or user.")
+    confidence: float | None = None
+    candidates: str = Field(
+        default="", description="Item ids offered when asking, comma-separated, best first."
+    )
+    problem: str = Field(default="", description="Why there is no price, or why it asks.")
+    price_id: int | None = Field(default=None, foreign_key="priceobservation.id")
+
+
 class StockSource(str, Enum):
     """Where something in the pantry came from.
 

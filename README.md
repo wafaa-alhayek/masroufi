@@ -150,6 +150,9 @@ This is the financial data of people under blockade, so:
   `test_jev_sends_redacted_state` and `test_note_is_redacted_before_translation`
   pin both.
 - Raw uploaded files are never persisted; only parsed rows are stored.
+- **A receipt photo never leaves the phone.** OCR runs on the device and only its
+  text is sent; long numbers are redacted before that text is stored, and again
+  before any line goes to the matcher (`test_jev_gets_redacted_text_and_a_way_to_say_none`).
 - `data/private/` and `*.db` are gitignored. **Never commit a real statement.**
   The sample in `data/` is synthetic.
 - The default backend is `mock`, which makes no network calls at all.
@@ -306,6 +309,17 @@ with money still outstanding.
 
 The ledger also travels in `/api/bootstrap`.
 
+### Receipts
+
+| | |
+|---|---|
+| `POST /api/receipts` | The OCR text of one receipt, and `captured_on` for when nothing is printed. Returns the shop, date, total, whether it adds up, and every line matched, priced or asking. Takes a `key`. |
+| `GET /api/receipts?waiting=true` | Receipts with lines asking the household. |
+| `GET /api/receipts/{id}` | One receipt and its lines. |
+| `PUT /api/receipts/{id}/lines/{line_id}` | The answer: `item_id`, with a `quantity` if the line prints none, or `null` for «not something bought». Final, and never overwritten. Takes a `key`. |
+
+See [Reading receipts](#reading-receipts) for how a line becomes a price.
+
 ### Fixing a transaction
 
 Everything the bank cannot know stays editable on every row, imported ones
@@ -343,12 +357,18 @@ goes in front of the same parser.
 - **A — done.** Multi-source import, note cleaning, categorisation, vendor
   dataset, recurring patterns, deduplication, internal transfers.
 - **A2 — done.** Meal planning, the two shopping lists, purchase confirmation.
-- **B — next.** Screenshot and receipt capture. This is the real unlock: JawwalPay
+- **B — started.** Screenshot and receipt capture. This is the real unlock: JawwalPay
   and PalPay may have no export at all, so a screenshot is the only way in, and a
   receipt's line items are the price dataset. Approved shape: capture always
   queues locally and parses when a connection appears; extraction covers total
   *and* line items; a receipt auto-matches the statement line that arrives later
   and asks only when unsure.
+  - **B1 — done.** Reading a receipt's OCR text, matching its lines to items, and
+    pricing them. See [Reading receipts](#reading-receipts).
+  - **B2.** A receipt matched to the statement or wallet line that pays for it,
+    asked in `/api/questions` when unsure.
+  - **B3.** Wallet history screenshots (JawwalPay, PalPay) read into transactions.
+  - **B4.** The phone side: on-device OCR and the capture queue, in the client.
 - **C.** HDX price ingest to compare against; forecast next month from the
   confirmed patterns; savings suggestions ranked by `reducibility` and by the gap
   between what the household paid and the going rate.
@@ -452,7 +472,7 @@ Prices arrive four ways, and all four are the same kind of record:
 |---|---|---|
 | `purchase` | 1.0 | Confirming a planned purchase logs one automatically |
 | `manual` | 1.0 | The household typed it, or read it off a shelf |
-| `receipt` | 1.0 | Receipt OCR, once that exists |
+| `receipt` | 1.0 | A receipt line the app was sure of, or the household answered — see [Reading receipts](#reading-receipts) |
 | `crowd` | 0.7 | Another household's shop, later |
 | `channel` | 0.6 | A public market-price channel — loaded, see below |
 | `reference` | 0.6 | WFP / PCBS market averages, later |
@@ -782,6 +802,75 @@ The products are not loaded yet. They are what receipt lines will be matched
 against, and they carry no prices: the sources are online grocers, mostly outside
 Gaza, cited to show a brand and pack size exist rather than what they cost.
 
+## Reading receipts
+
+A receipt is the household's own prices, first-hand and dated, line by line. It
+is also the only record a cash purchase leaves. So reading one well matters, and
+reading one wrongly is worse than not reading it: a wrong price is believed.
+
+**The photo stays on the phone.** A small open-source OCR model runs on the device
+and sends only the text. The intended one is PaddleOCR's Arabic mobile model: a
+download of tens of megabytes, about a second a photo, which matters where charging
+a phone is hard. A small vision-language model (Qwen2-VL-2B and the like) would read
+layouts better, but it is a 1–2 GB download and tens of seconds of battery per
+photo, and the smallest ones read Arabic poorly. Google's ML Kit, the usual
+on-device choice, does not read Arabic at all.
+
+**The server reads the text with rules, then asks Jev only what rules cannot
+settle** ([app/receipts/](app/receipts/)):
+
+1. **Parse** ([parse.py](app/receipts/parse.py)). The shop from the top, the first
+   printed date, the total, and every bought line with its amount and «2 × 4.50».
+   Tax, discount, payment, change and invoice-number lines are told apart by their
+   words, and a barcode or phone number is never an amount. OCR often puts a
+   line's numbers under its name, so a numbers-only line joins the name above it.
+2. **Match** ([match.py](app/receipts/match.py)). The channel parser's exact-name
+   rules first: an item's Arabic name, its aliases, the market words it knows
+   («رز» is rice). No model call. Lines the rules cannot settle get a shortlist of
+   items by shared words, allowing one wrong letter, and **one Jev request per
+   receipt** asks a typed choice per line: which of these, or none.
+3. **Decide** ([services/receipts.py](app/services/receipts.py)). As with
+   categories, Jev labels and the code decides.
+
+A line becomes a `receipt` price observation only when three things are sure:
+
+| | Why |
+|---|---|
+| **The item**: an exact name, or Jev at or above `CONFIDENCE_THRESHOLD` | Anything less is asked, with the shortlist to choose from. |
+| **The quantity is printed**: 5ك, 500غ, لتر, حبة, طبق بيض, «2 ×» | Never inferred. «بندورة 6.00» could be one kilo or two, and a price per kilo off by half is worse than none. The item is still recorded. |
+| **The unit agrees with the item** | «زيت ذرة 1 لتر» names corn but sells by the litre: it is oil. A unit that contradicts the match is asked, even when Jev is sure. |
+
+```
+سوبر ماركت الأمل · 12/11/2026
+رز مصري 5ك        35.00   -> rice, 5000 g, a price          (rule)
+بيض طبق           28.00   -> eggs, 30, a price               (rule)
+بندورة             6.00   -> tomato, no quantity, no price   (rule)
+زيت ذرة 1 لتر     18.00   -> asked: the litre says oil, not corn
+سكرر 1 كيلو        7.00   -> asked: sugar? (OCR doubled a letter)
+المجموع          109.00   -> adds up
+```
+
+**Whether the lines add up to the printed total is reported, not forced.** A gap
+usually means OCR missed or misread a line, and the household should see that
+before a price is believed. Discounts come off; tax is allowed on top or included.
+
+**The household's answer is final.** `PUT …/lines/{id}` with an item confirms it
+(and prices it, given a quantity if none is printed); `null` says it was not a
+bought thing and removes any price the line made. Nothing the app does later
+overwrites an answer.
+
+**The date** is the one printed. Failing that, `captured_on`, when the photo was
+taken: the phone queues captures with no signal and may send them days later.
+Each receipt says which (`date_from`).
+
+**Without a connection to Jev** the receipt is still kept, every line the rules
+settled is still priced, and the rest are asked (`matcher_unavailable`).
+`RECEIPT_MATCHER=mock` (the default) runs all of it offline.
+
+What it does not do yet: match a receipt to the bank or wallet line that paid for
+it (B2), or record the purchase as a transaction. Until B2, a receipt adds prices,
+not spending, so nothing is counted twice.
+
 ## Several providers, one picture
 
 Households here pay through a bank *and* two or three wallets — Bank of
@@ -836,11 +925,13 @@ import jawwalpay  TOP UP                +200   -> linked, excluded from spending
 - **Only CSV import exists.** JawwalPay and PalPay may have no export at all,
   only in-app history — which makes screenshot capture the primary ingestion path
   for them, not a fallback. Not built yet.
-- **Receipts are not implemented.** Approved design: capture always queues
-  locally and parses when a connection appears, extraction covers total *and*
-  line items, and a receipt auto-matches against the statement line that arrives
-  later, asking only when unsure. The line items are what gives Phase B a price
-  dataset of its own.
+- **A receipt is not yet matched to the payment for it.** Receipts are read and
+  priced ([Reading receipts](#reading-receipts)), but the statement or wallet line
+  that paid for one is not linked to it, and a cash receipt does not become a
+  transaction. That is B2.
+- **No real receipt has been read yet.** The parser was written against
+  synthetic OCR output. The first real receipts, redacted, will show what it
+  misses; handwritten ones, common at small shops, will defeat any OCR.
 - Small change under ₪20 is still handled in cash and leaves no digital trace.
   `POST /api/transactions` records it by hand under the `manual` source; there is
   no faster cash-specific entry yet.
@@ -863,8 +954,9 @@ import jawwalpay  TOP UP                +200   -> linked, excluded from spending
   points at the per-adult quantities in `app/kitchen/dishes.py`, which overstate
   what a household needs to buy. Deliberately **flagged, not corrected**: Zaytoun's
   portions are also estimates, so the fix is a cook's check, not a scale factor.
-- **Receipt reading is not built.** `POST /api/receipts` → proposed line matches
-  with confidence is the intended shape, and item matching is the piece it needs.
+- **Receipt lines are matched to items, not products.** The 2,605 researched
+  products (brand and pack size) are still not loaded, so «تونة الشمس 160غ» is
+  tuna at 160 g, not that brand.
 - **No expenses UI exists, and the tab bar in the mockups was wrong.** The gas
   screen was filed under expenses because a fourth tab was needed, not because
   it belongs there. The import / review / vendor / summary half of the app has

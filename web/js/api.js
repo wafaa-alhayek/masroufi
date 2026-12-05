@@ -1,0 +1,108 @@
+// Talking to the Masroufi API, with an offline queue.
+//
+// Reads go to the network and fall back to the service worker's cache.
+// Writes carry a key made when the person taps, so a write that is queued
+// offline and replayed later is recorded once (the server deduplicates on it).
+
+const QUEUE = "masroufi.queue";
+const listeners = new Set();
+
+export function newKey() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+export function queued() {
+  try {
+    return JSON.parse(localStorage.getItem(QUEUE) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function save(queue) {
+  localStorage.setItem(QUEUE, JSON.stringify(queue));
+  listeners.forEach((fn) => fn(queue));
+}
+
+export function onQueueChange(fn) {
+  listeners.add(fn);
+}
+
+export async function get(path) {
+  const res = await fetch(path, { headers: { Accept: "application/json" } });
+  if (!res.ok) {
+    const err = new Error(`${res.status} ${path}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+async function request(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = (await res.json()).detail;
+    } catch {}
+    const err = new Error(typeof detail === "string" ? detail : `${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+// A write. Offline, or when the network drops mid-request, it is queued and
+// { queued: true } comes back. A refusal from the server (4xx) is not queued:
+// replaying it would only fail again.
+export async function send(method, path, body, label = "") {
+  const item = { method, path, body, label, at: Date.now() };
+  if (!navigator.onLine) {
+    save([...queued(), item]);
+    return { queued: true };
+  }
+  try {
+    return await request(method, path, body);
+  } catch (err) {
+    if (err.status) throw err;
+    save([...queued(), item]);
+    return { queued: true };
+  }
+}
+
+let flushing = false;
+
+// Send what was recorded offline, oldest first. Stops at the first network
+// failure; drops an item the server refuses, so one bad write cannot block
+// the rest. Returns how many were sent.
+export async function flush() {
+  if (flushing || !navigator.onLine) return 0;
+  flushing = true;
+  let sent = 0;
+  try {
+    let queue = queued();
+    while (queue.length) {
+      const [first, ...rest] = queue;
+      try {
+        await request(first.method, first.path, first.body);
+      } catch (err) {
+        if (!err.status) break;
+        // 409 "already purchased" after a replay is success in disguise.
+        if (err.status !== 409) console.warn("Dropped queued write", first, err);
+      }
+      queue = rest;
+      save(queue);
+      sent += 1;
+    }
+  } finally {
+    flushing = false;
+  }
+  return sent;
+}
+
+window.addEventListener("online", () => flush());

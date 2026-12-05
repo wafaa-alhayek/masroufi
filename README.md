@@ -179,6 +179,34 @@ Set `CLASSIFIER_BACKEND=jev` and `TYPESAFE_API_KEY` to use the real model.
 pytest
 ```
 
+### The phone app
+
+`uvicorn` also serves the app at <http://127.0.0.1:8000/> (it redirects to
+`/app/`). On a phone on the same network, run `uvicorn app.main:app --host
+0.0.0.0` and open the computer's address; the browser offers to install it.
+
+It lives in `web/` and is plain HTML, CSS and JavaScript, with no build step,
+because whoever maintains it next should be able to change a word in a text
+editor. What works so far:
+
+- **Home**: this week's grocery spending, how long the cupboard lasts, what to
+  use soon.
+- **Kitchen**: today's and the week's shopping lists with cost ranges and how old
+  each price is; buying a line (amount, quantity, shop, how it was paid), «من
+  المؤونة», and «غير متوفر» with substitutes; the week's plan, choosing dishes,
+  and building the list from it.
+- **The cupboard**: what is in it and what to use first; marking something
+  spoiled or unwanted; recording an aid parcel, prefilled from the last one.
+
+**Offline.** A service worker keeps the app and the last copy of every screen
+that has been opened. A write made offline is queued in the browser and sent when
+the connection returns. It carries a `key` made at the moment of the tap, so a
+write sent twice is recorded once.
+
+The screens follow the designs in the separate design folder (`masroufi-design`);
+`web/css/tokens.css` and `components.css` are copied from it. Expenses, debts,
+receipts and setup are designed but not connected yet.
+
 ## API
 
 | | |

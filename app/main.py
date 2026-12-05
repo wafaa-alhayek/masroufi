@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.db import init_db
@@ -45,6 +48,18 @@ app.include_router(home.router, prefix="/api/home", tags=["home"])
 app.include_router(budgets.router, prefix="/api/budgets", tags=["budgets"])
 app.include_router(debts.router, prefix="/api/debts", tags=["debts"])
 app.include_router(receipts.router, prefix="/api/receipts", tags=["receipts"])
+
+
+# The phone app (web/): plain HTML, CSS and JavaScript, served from the same
+# origin as the API so it needs no CORS and can work offline as an installed
+# web app. Mounted under /app so it can never shadow an API route.
+WEB = Path(__file__).resolve().parent.parent / "web"
+if WEB.is_dir():
+    app.mount("/app", StaticFiles(directory=WEB, html=True), name="web")
+
+    @app.get("/", include_in_schema=False)
+    def open_app() -> RedirectResponse:
+        return RedirectResponse("/app/")
 
 
 @app.get("/health")

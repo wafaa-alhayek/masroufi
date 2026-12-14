@@ -198,6 +198,20 @@ editor. What works so far:
 - **The cupboard**: what is in it and what to use first; marking something
   spoiled or unwanted; recording an aid parcel, prefilled from the last one.
 
+**First run.** The first time it opens, the app asks three things, and only the
+first one is required:
+
+1. how many adults and children eat at home, which scales every quantity
+   (`PATCH /api/kitchen/household`);
+2. whether an aid parcel arrived recently, so the cupboard starts filled in
+   and the list does not ask for what was given;
+3. a few dishes for the week, which are spread over the coming days and turned
+   into the shopping list.
+
+It ends on that list. Whether onboarding has been done is kept on the phone,
+because the server cannot tell: it assumes two adults when nothing is set. A
+phone opening an existing household (one with a plan or a cupboard) skips it.
+
 **Offline.** A service worker keeps the app and the last copy of every screen
 that has been opened. A write made offline is queued in the browser and sent when
 the connection returns. It carries a `key` made at the moment of the tap, so a

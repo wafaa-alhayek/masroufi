@@ -2,7 +2,7 @@
 // network first and fall back to the last good copy, so every screen opened
 // once still opens with no connection. Writes are never cached here: the
 // app's own queue (js/api.js) keeps them until they can be sent.
-const SHELL = "masroufi-shell-v1";
+const SHELL = "masroufi-shell-v2";
 const DATA = "masroufi-data-v1";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "icon.svg",

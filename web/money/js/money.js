@@ -23,7 +23,7 @@ setTabs([
 
 async function viewHome() {
   loading("home");
-  const h = await api.get("/api/home");
+  const h = await api.get(`/api/home?week_start=${f.weekStart()}`);
   const s = h.spend;
   const runway = h.runway[0];
   const atRisk = h.at_risk;

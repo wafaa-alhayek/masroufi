@@ -1,51 +1,12 @@
-// Offline support. The app shell is cached on install. API reads go to the
-// network first and fall back to the last good copy, so every screen opened
-// once still opens with no connection. Writes are never cached here: the
-// app's own queue (js/api.js) keeps them until they can be sent.
-const SHELL = "masroufi-shell-v2";
-const DATA = "masroufi-data-v1";
-const FILES = [
-  "./", "index.html", "manifest.webmanifest", "icon.svg",
-  "css/tokens.css", "css/components.css", "css/app.css",
-  "js/app.js", "js/api.js", "js/fmt.js",
-];
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
-});
-
+// The single app that used to live at /app/ registered this worker. Masroufi
+// is now two apps with their own workers (money/sw.js, kitchen/sw.js), so this
+// one clears its old cache and steps aside.
+self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== DATA).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.delete("masroufi-shell-v2")
+      .then(() => self.registration.unregister())
+      .then(() => self.clients.matchAll())
+      .then((clients) => clients.forEach((c) => c.navigate(c.url)))
   );
-});
-
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  if (url.pathname.startsWith("/api/")) {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(DATA).then((c) => c.put(req, copy)); }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || Response.error()))
-    );
-    return;
-  }
-  if (url.origin === location.origin) {
-    // Shell: network first too, so a new version shows up; cache when offline.
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) { const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("index.html")))
-    );
-  }
 });

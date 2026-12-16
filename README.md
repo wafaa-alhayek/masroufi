@@ -179,26 +179,45 @@ Set `CLASSIFIER_BACKEND=jev` and `TYPESAFE_API_KEY` to use the real model.
 pytest
 ```
 
-### The phone app
+### The phone apps
 
-`uvicorn` also serves the app at <http://127.0.0.1:8000/> (it redirects to
-`/app/`). On a phone on the same network, run `uvicorn app.main:app --host
-0.0.0.0` and open the computer's address; the browser offers to install it.
+There are two, and they belong together:
 
-It lives in `web/` and is plain HTML, CSS and JavaScript, with no build step,
-because whoever maintains it next should be able to change a word in a text
-editor. What works so far:
+- **«مصروفي»** (money), at `/app/money/`: Home, expenses, the tab («الدفتر»).
+- **«مطبخي»** (kitchen), at `/app/kitchen/`: the shopping lists, the meal plan,
+  the cupboard and the aid parcel, and the first-run setup.
 
-- **Home**: this week's grocery spending, how long the cupboard lasts, what to
-  use soon.
-- **Kitchen**: today's and the week's shopping lists with cost ranges and how old
+They are two installable apps, each with its own icon, but **one origin and
+one household**. So data moves between them without any syncing: a purchase
+recorded in «مطبخي» is an expense in «مصروفي» the moment it is saved, and both
+share the offline queue and everything remembered on the phone (the last shop,
+how it was paid). Each links to the other: «مطبخي» from the money app's tab
+bar, «مصروفي» from the kitchen's header. Splitting them keeps each one's
+screens few and its purpose plain, which matters more on a phone than having
+everything in one place.
+
+`uvicorn` also serves them at <http://127.0.0.1:8000/> (it redirects to
+`/app/money/`). On a phone on the same network, run `uvicorn app.main:app --host
+0.0.0.0` and open the computer's address; the browser offers to install each.
+`/app/` itself only forwards old links and phones that installed the single app
+that came before: kitchen and setup screens to «مطبخي», the rest to «مصروفي».
+
+They live in `web/`, plain HTML, CSS and JavaScript with no build step, because
+whoever maintains them next should be able to change a word in a text editor:
+`web/money/`, `web/kitchen/`, and `web/shared/` for what both use (the
+styles, the API client and offline queue, the screen frame, toasts, sheets and
+the router). What works so far:
+
+- **Home** («مصروفي»): this week's grocery spending, how long the cupboard lasts,
+  what to use soon.
+- **Kitchen** («مطبخي»): today's and the week's shopping lists with cost ranges and how old
   each price is; buying a line (amount, quantity, shop, how it was paid), «من
   المؤونة», and «غير متوفر» with substitutes; the week's plan, choosing dishes,
   and building the list from it.
 - **The cupboard**: what is in it and what to use first; marking something
   spoiled or unwanted; recording an aid parcel, prefilled from the last one.
 
-**First run.** The first time it opens, the app asks three things, and only the
+**First run.** The first time either app opens, «مطبخي» asks three things, and only the
 first one is required:
 
 1. how many adults and children eat at home, which scales every quantity
@@ -212,13 +231,13 @@ It ends on that list. Whether onboarding has been done is kept on the phone,
 because the server cannot tell: it assumes two adults when nothing is set. A
 phone opening an existing household (one with a plan or a cupboard) skips it.
 
-**Offline.** A service worker keeps the app and the last copy of every screen
+**Offline.** Each app's service worker keeps that app and the last copy of every screen
 that has been opened. A write made offline is queued in the browser and sent when
 the connection returns. It carries a `key` made at the moment of the tap, so a
 write sent twice is recorded once.
 
 The screens follow the designs in the separate design folder (`masroufi-design`);
-`web/css/tokens.css` and `components.css` are copied from it. Expenses, debts,
+`web/shared/css/tokens.css` and `components.css` are copied from it. Expenses, debts,
 receipts and setup are designed but not connected yet.
 
 ## API

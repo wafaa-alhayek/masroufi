@@ -54,7 +54,18 @@ async function request(method, path, body) {
     err.status = res.status;
     throw err;
   }
+  if (res.status === 204) return {};
   return res.json();
+}
+
+// Take a write back out of the offline queue before it is sent: the undo for
+// something recorded offline. Matches on the key the write was made with.
+export function unqueue(key) {
+  const queue = queued();
+  const left = queue.filter((q) => q.body?.key !== key);
+  if (left.length === queue.length) return false;
+  save(left);
+  return true;
 }
 
 // A write. Offline, or when the network drops mid-request, it is queued and
@@ -92,8 +103,9 @@ export async function flush() {
         await request(first.method, first.path, first.body);
       } catch (err) {
         if (!err.status) break;
-        // 409 "already purchased" after a replay is success in disguise.
-        if (err.status !== 409) console.warn("Dropped queued write", first, err);
+        // 409 "already purchased" and 404 "already deleted" after a replay
+        // are success in disguise.
+        if (err.status !== 409 && err.status !== 404) console.warn("Dropped queued write", first, err);
       }
       queue = rest;
       save(queue);

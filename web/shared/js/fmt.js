@@ -82,3 +82,36 @@ export function daysWord(n) {
   if (n <= 10) return `${n} أيام`;
   return `${n} يومًا`;
 }
+
+// An exact amount for a record: ₪12.5, ₪1,240.
+export function exact(n) {
+  const v = Math.abs(Number(n) || 0);
+  return `₪${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
+
+// Month names as they are said in Palestine.
+const MONTHS = ["كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"];
+
+export function monthKey(isoDate = today()) {
+  return isoDate.slice(0, 7);
+}
+
+export function monthName(key) {
+  const [y, m] = key.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${y}`;
+}
+
+export function shiftMonth(key, n) {
+  let [y, m] = key.split("-").map(Number);
+  m += n;
+  while (m < 1) { m += 12; y -= 1; }
+  while (m > 12) { m -= 12; y += 1; }
+  return `${y}-${String(m).padStart(2, "0")}`;
+}
+
+// "اليوم", "أمس", or "الأحد 7/12".
+export function dayLabel(isoDate) {
+  if (isoDate === today()) return "اليوم";
+  if (isoDate === addDays(today(), -1)) return "أمس";
+  return `${dayName(isoDate)} ${dayMonth(isoDate)}`;
+}

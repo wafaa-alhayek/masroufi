@@ -1,117 +1,21 @@
-// Masroufi web app: Home, Kitchen (today, week, plan, cupboard) and the aid
-// parcel, on the real API. Hash routes, no framework, no build step.
+// «مطبخي»: the kitchen app. Today's and the week's shopping lists, the meal
+// plan, the cupboard and the aid parcel, plus the first-run setup. Its sister
+// app «مصروفي» (../money/) holds the money side; a purchase recorded here is
+// an expense there, because both write to the same household.
+// Hash routes, no framework, no build step.
 
-import * as api from "./api.js";
-import * as f from "./fmt.js";
+import * as api from "../../shared/js/api.js";
+import * as f from "../../shared/js/fmt.js";
+import {
+  root, ICON, banner, page, loading, placeToast, toast, sheet, closeSheet,
+  chips, wireChips, remember, recall, render, startApp, needsStart, ONBOARDED,
+} from "../../shared/js/ui.js";
 
-const root = document.getElementById("app");
 const ws = () => f.weekStart();
 let dishes = null; // cached dish library
-let route = "";
 
-// ---------------------------------------------------------------- helpers --
-
-const ICON = {
-  back: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
-  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  tick: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>',
-  warn: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>',
-  offline: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4-2.4M19 13a10 10 0 0 0-2.3-1.6M2 8.8a15 15 0 0 1 4.3-2.6M22 8.8A15 15 0 0 0 11 5"/></svg>',
-};
-
-const TABS = [
-  ["home", "#/home", "الرئيسية", '<path d="M4 10.5L12 4l8 6.5V20h-5.5v-6h-5v6H4z"/>'],
-  ["expenses", "#/soon/expenses", "المصاريف", '<path d="M5 6h14M5 12h14M5 18h9"/>'],
-  ["add"],
-  ["kitchen", "#/kitchen/today", "المطبخ", '<path d="M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM9 4v4M12 3v5M15 4v4"/>'],
-  ["debts", "#/soon/debts", "الدفتر", '<path d="M6 3.5h10a2 2 0 0 1 2 2v15l-3-2-3 2-3-2-3 2v-15a2 2 0 0 1 2-2zM9 8.5h6M9 12.5h6"/>'],
-];
-
-function tabbar(active) {
-  return `<nav class="tabbar">${TABS.map((t) =>
-    t[0] === "add"
-      ? `<button class="tab-add" data-go="#/soon/add" aria-label="مصروف جديد"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`
-      : `<button class="tab${t[0] === active ? " on" : ""}" data-go="${t[1]}"><svg viewBox="0 0 24 24">${t[3]}</svg>${t[2]}</button>`
-  ).join("")}</nav>`;
-}
-
-function banner() {
-  const n = api.queued().length;
-  if (navigator.onLine && !n) return "";
-  const text = navigator.onLine ? "يُرسل ما سُجّل بدون اتصال…" : "بدون اتصال. كل ما يُسجَّل محفوظ ويُرسل لاحقًا.";
-  return `<div class="banner">${ICON.offline}<div class="grow">${text}</div>${n ? `<div class="strong num">${n} بالانتظار</div>` : ""}</div>`;
-}
-
-// Redraws the screen. A toast survives the redraw: it usually reports the
-// action that caused it.
-function page(body, tab, after = "") {
-  const t = root.querySelector(".toast");
-  root.innerHTML = `${banner()}<div class="scroll">${body}</div>${after}${tab ? tabbar(tab) : ""}`;
-  placeToast(t);
-}
-
-function loading(tab) {
-  page('<div class="loading">جارٍ التحميل…</div>', tab);
-}
-
-function failed(err, tab) {
-  page(`<div class="empty">${ICON.warn}<div class="title">تعذّر التحميل</div>
-    <div class="meta">${navigator.onLine ? f.esc(err.message) : "لا يوجد اتصال، ولم تُحفظ نسخة من هذه الشاشة بعد."}</div>
-    <button class="btn-quiet" data-act="reload">إعادة المحاولة</button></div>`, tab);
-}
-
-// A toast sits just above whatever is at the bottom: the tab bar, or a
-// screen's own buttons, so it never covers the button that was just tapped.
-function placeToast(el) {
-  if (!el) return;
-  if (!el.isConnected) root.appendChild(el);
-  const bars = [...root.querySelectorAll(".scroll ~ .actions, .tabbar")];
-  if (!bars.length) { el.style.bottom = ""; return; }
-  const top = Math.min(...bars.map((b) => b.getBoundingClientRect().top));
-  el.style.bottom = `${root.getBoundingClientRect().bottom - top + 12}px`;
-}
-
-let toastTimer;
-function toast(text) {
-  document.querySelector(".toast")?.remove();
-  const el = document.createElement("div");
-  el.className = "toast";
-  el.setAttribute("role", "status");
-  el.innerHTML = `<span>${f.esc(text)}</span>`;
-  placeToast(el);
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), 3500);
-}
-
-// A bottom sheet. `mount` wires its controls; tapping the scrim closes it.
-function sheet(html, mount) {
-  closeSheet();
-  const scrim = document.createElement("div");
-  scrim.className = "scrim";
-  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="stack" style="padding:10px 20px 0"><div class="grabber"></div></div>${html}</div>`;
-  scrim.addEventListener("click", (e) => { if (e.target === scrim) closeSheet(); });
-  root.appendChild(scrim);
-  mount?.(scrim.querySelector(".sheet"));
-}
-
-function closeSheet() {
-  root.querySelector(".scrim")?.remove();
-}
-
-function chips(name, options, selected) {
-  return `<div class="chips" data-chips="${name}">${options.map(([value, label]) =>
-    `<button class="chip${value === selected ? " on" : ""}" data-value="${f.esc(value)}">${f.esc(label)}</button>`).join("")}</div>`;
-}
-
-function wireChips(el, name, onChange) {
-  el.querySelector(`[data-chips="${name}"]`)?.addEventListener("click", (e) => {
-    const c = e.target.closest(".chip");
-    if (!c) return;
-    el.querySelectorAll(`[data-chips="${name}"] .chip`).forEach((x) => x.classList.toggle("on", x === c));
-    onChange(c.dataset.value);
-  });
-}
+// The way across to the money app, on every kitchen screen.
+const SISTER = '<button class="chip small" data-go="/app/money/#/home" aria-label="فتح مصروفي">مصروفي</button>';
 
 async function loadDishes() {
   if (!dishes) dishes = await api.get("/api/kitchen/dishes");
@@ -131,53 +35,10 @@ function settleLocally(lineId, state) {
   localStorage.setItem(LOCAL, JSON.stringify(all));
 }
 
-const remember = (k, v) => localStorage.setItem("masroufi." + k, JSON.stringify(v));
-const recall = (k, d) => JSON.parse(localStorage.getItem("masroufi." + k) || JSON.stringify(d));
-
-// ------------------------------------------------------------------- home --
-
-async function viewHome() {
-  loading("home");
-  const h = await api.get("/api/home");
-  const s = h.spend;
-  const runway = h.runway[0];
-  const atRisk = h.at_risk;
-
-  const estimate = s.estimate != null
-    ? `والمتوقّع لبقية قائمة الأسبوع ${f.money(s.estimate)}${s.estimate_missing ? `، دون ${s.estimate_missing} أصناف لا سعر لها` : ""}`
-    : "لا توجد قائمة تسوّق لهذا الأسبوع بعد";
-
-  page(`
-    <div class="pad stack gap-1 pt-4">
-      <div class="body muted">مصروف البقالة هذا الأسبوع</div>
-      <div class="inline gap-2" style="align-items:baseline"><div class="amount num" style="font-size:64px;line-height:72px">${Math.round(s.spent)}</div><div class="display muted" style="font-size:32px">₪</div></div>
-      <div class="meta">${estimate}</div>
-    </div>
-    <div class="pad pt-6"><div class="tiles">
-      <button class="tile" data-go="#/kitchen/pantry" style="text-align:start">
-        <div class="meta">المؤونة تكفي</div>
-        <div class="heading num">${runway ? f.daysWord(runway.weeks_left * 7) : "—"}</div>
-        <div class="meta">${runway ? `ينفد ${f.esc(runway.name_ar)} أولًا` : "تحتاج خطة أسبوع لحسابها"}</div>
-      </button>
-      <button class="tile" data-go="#/kitchen/pantry" style="text-align:start">
-        <div class="meta">يُستعمل قريبًا</div>
-        <div class="heading num${atRisk.length ? " attn" : ""}">${atRisk.length ? `${atRisk.length} أصناف` : "لا شيء"}</div>
-        <div class="meta">${atRisk.slice(0, 3).map((a) => f.esc(a.name_ar)).join("، ") || "كل ما في المؤونة بخير"}</div>
-      </button>
-    </div></div>
-    <div class="pad pt-2">
-      <button class="card outline" data-go="#/kitchen/today" style="width:100%;text-align:start">
-        <div class="inline between"><div class="stack"><div class="label" style="font-size:16px">قائمة اليوم</div><div class="meta">ما يُشترى اليوم، وكم يكلّف تقريبًا</div></div>${ICON.back.replace("M9 6l6 6-6 6", "M15 6l-6 6 6 6").replace("<svg", '<svg class="ic lg"')}</div>
-      </button>
-    </div>`, "home");
-}
-
-// ---------------------------------------------------------------- kitchen --
-
 function kitchenTop(active, extra = "") {
   const seg = [["today", "اليوم"], ["week", "الأسبوع"], ["plan", "الخطة"], ["pantry", "المؤونة"]];
   return `<div class="pad stack gap-4">
-    <div class="inline between"><div class="heading">المطبخ</div>${extra}</div>
+    <div class="inline between"><div class="heading">المطبخ</div><div class="inline gap-2">${extra}${SISTER}</div></div>
     <div class="seg" role="tablist">${seg.map(([k, l]) => `<div role="tab" data-go="#/kitchen/${k}"${k === active ? ' class="on" aria-selected="true"' : ""}>${l}</div>`).join("")}</div>
   </div>`;
 }
@@ -644,32 +505,15 @@ async function saveParcel(btn) {
 // left for later. Whether it has been done is kept on this phone: the server
 // cannot tell, because it invents a two-adult household when none is set.
 
-const ONBOARDED = "masroufi.onboarded";
 const START = ["#/start/welcome", "#/start/people", "#/start/parcel", "#/start/meals"];
 let people = null;
 let chosen = new Set();
 
-function finishStart(to = "#/home") {
+function finishStart(to = "#/kitchen/today") {
   localStorage.setItem(ONBOARDED, "1");
   location.hash = to;
 }
 
-// Has this household already set the app up, on another phone or before the
-// onboarding existed? Then do not ask again.
-async function needsStart() {
-  if (localStorage.getItem(ONBOARDED)) return false;
-  try {
-    const [plan, stock] = await Promise.all([
-      api.get(`/api/kitchen/plan?week_start=${ws()}`),
-      api.get("/api/pantry/stock"),
-    ]);
-    if (plan.length || stock.items.length) {
-      localStorage.setItem(ONBOARDED, "1");
-      return false;
-    }
-  } catch {}
-  return true;
-}
 
 function startShell(step, body, actions) {
   const t = root.querySelector(".toast");
@@ -816,73 +660,6 @@ async function buildFromStart(btn) {
   }
 }
 
-// ------------------------------------------------------------------- soon --
-
-function viewSoon(name) {
-  const T = { expenses: "المصاريف", debts: "الدفتر", add: "مصروف جديد" };
-  page(`<div class="empty" style="padding-top:80px">
-      <div class="title">${T[name] || "قريبًا"}</div>
-      <div class="meta">هذه الشاشة مصمّمة ولم تُربط بعد. المطبخ والمؤونة يعملان الآن.</div>
-      <button class="btn-quiet" data-go="#/kitchen/today">إلى المطبخ</button>
-    </div>`, name === "add" ? "" : name);
-}
-
-// ----------------------------------------------------------------- router --
-
-const ROUTES = {
-  "#/home": viewHome,
-  "#/kitchen/today": () => viewList("today"),
-  "#/kitchen/week": () => viewList("week"),
-  "#/kitchen/plan": viewPlan,
-  "#/kitchen/pantry": viewPantry,
-  "#/kitchen/parcel": viewParcel,
-  "#/start/welcome": viewWelcome,
-  "#/start/people": viewPeople,
-  "#/start/parcel": viewStartParcel,
-  "#/start/meals": viewMeals,
-};
-
-let startChecked = false;
-
-async function render() {
-  route = location.hash || "#/home";
-  // The first time the app opens, it starts with the onboarding.
-  if (!startChecked) {
-    startChecked = true;
-    if (!route.startsWith("#/start/") && route !== "#/kitchen/parcel" && (await needsStart())) {
-      location.replace("#/start/welcome");
-      return;
-    }
-  }
-  const view = ROUTES[route] || (route.startsWith("#/soon/") ? () => viewSoon(route.slice(7)) : viewHome);
-  try {
-    await view();
-  } catch (err) {
-    console.error(err);
-    failed(err, route.startsWith("#/kitchen") ? "kitchen" : "home");
-  }
-}
-
-root.addEventListener("click", (e) => {
-  const go = e.target.closest("[data-go]");
-  if (go) { location.hash = go.dataset.go; return; }
-  const a = e.target.closest("[data-act]");
-  if (!a) return;
-  const act = a.dataset.act;
-  if (act === "reload") render();
-  else if (act === "from-stock") { e.stopPropagation(); fromStock(Number(a.dataset.line)); }
-  else if (act === "buy") { const l = current.lines.find((x) => x.id === Number(a.dataset.line)); if (l) buySheet(l); }
-  else if (act === "pick") dishPicker(a.dataset.date, a.dataset.slot);
-  else if (act === "meal") mealSheet(a);
-  else if (act === "build") buildList(a);
-  else if (act === "stock") stockSheet(Number(a.dataset.stock));
-  else if (act === "save-parcel") saveParcel(a);
-  else if (act === "save-people") savePeople(a);
-  else if (act === "start-parcel") { parcelReturn = "#/start/meals"; location.hash = "#/kitchen/parcel"; }
-  else if (act === "start-build") buildFromStart(a);
-  else if (act === "finish-start") finishStart();
-});
-
 // Household steppers.
 root.addEventListener("click", (e) => {
   const b = e.target.closest("[data-people]");
@@ -902,18 +679,48 @@ root.addEventListener("click", (e) => {
   drawParcel();
 });
 
-window.addEventListener("hashchange", () => { closeSheet(); render(); });
-window.addEventListener("online", async () => { await api.flush(); render(); });
-window.addEventListener("offline", () => render());
-api.onQueueChange(() => {
-  const b = root.querySelector(".banner");
-  if (b && !api.queued().length && navigator.onLine) b.remove();
+
+// ----------------------------------------------------------------- router --
+
+const ROUTES = {
+  "#/kitchen/today": () => viewList("today"),
+  "#/kitchen/week": () => viewList("week"),
+  "#/kitchen/plan": viewPlan,
+  "#/kitchen/pantry": viewPantry,
+  "#/kitchen/parcel": viewParcel,
+  "#/start/welcome": viewWelcome,
+  "#/start/people": viewPeople,
+  "#/start/parcel": viewStartParcel,
+  "#/start/meals": viewMeals,
+};
+
+let startChecked = false;
+
+startApp({
+  home: "#/kitchen/today",
+  routes: ROUTES,
+  tabFor: () => "",
+  // The first time the app opens, it starts with the onboarding.
+  async before(route) {
+    if (startChecked) return false;
+    startChecked = true;
+    if (!route.startsWith("#/start/") && route !== "#/kitchen/parcel" && (await needsStart())) {
+      location.replace("#/start/welcome");
+      return true;
+    }
+    return false;
+  },
+  acts: {
+    "from-stock": (a, e) => { e.stopPropagation(); fromStock(Number(a.dataset.line)); },
+    buy: (a) => { const l = current.lines.find((x) => x.id === Number(a.dataset.line)); if (l) buySheet(l); },
+    pick: (a) => dishPicker(a.dataset.date, a.dataset.slot),
+    meal: (a) => mealSheet(a),
+    build: (a) => buildList(a),
+    stock: (a) => stockSheet(Number(a.dataset.stock)),
+    "save-parcel": (a) => saveParcel(a),
+    "save-people": (a) => savePeople(a),
+    "start-parcel": () => { parcelReturn = "#/start/meals"; location.hash = "#/kitchen/parcel"; },
+    "start-build": (a) => buildFromStart(a),
+    "finish-start": () => finishStart(),
+  },
 });
-
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
-
-const theme = new URLSearchParams(location.search).get("theme")
-  || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-document.documentElement.setAttribute("data-theme", theme);
-
-api.flush().finally(render);

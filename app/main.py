@@ -50,16 +50,18 @@ app.include_router(debts.router, prefix="/api/debts", tags=["debts"])
 app.include_router(receipts.router, prefix="/api/receipts", tags=["receipts"])
 
 
-# The phone app (web/): plain HTML, CSS and JavaScript, served from the same
-# origin as the API so it needs no CORS and can work offline as an installed
-# web app. Mounted under /app so it can never shadow an API route.
+# The phone apps (web/): «مصروفي» at /app/money/ and «مطبخي» at /app/kitchen/,
+# plain HTML, CSS and JavaScript, served from the same origin as the API so
+# they need no CORS, work offline as installed web apps, and share one
+# household and one offline queue. Mounted under /app so they can never
+# shadow an API route.
 WEB = Path(__file__).resolve().parent.parent / "web"
 if WEB.is_dir():
     app.mount("/app", StaticFiles(directory=WEB, html=True), name="web")
 
     @app.get("/", include_in_schema=False)
     def open_app() -> RedirectResponse:
-        return RedirectResponse("/app/")
+        return RedirectResponse("/app/money/")
 
 
 @app.get("/health")

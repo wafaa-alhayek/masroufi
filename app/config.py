@@ -45,6 +45,12 @@ class Settings(BaseSettings):
 
     confidence_threshold: float = 0.70
 
+    # Who matches a receipt line to a catalogue item when the exact-name rules
+    # cannot: "jev" (reuses the TypeSafe key above) or "mock". Only text is sent,
+    # never the photo. Lines at or above `confidence_threshold` are accepted;
+    # the rest are asked.
+    receipt_matcher: str = "mock"
+
     # How similar two tidied vendor names must be to be treated as one vendor.
     # High on purpose: a wrong merge corrupts the household's history quietly,
     # while a missed one just leaves two rows they can merge by hand.

@@ -1,0 +1,74 @@
+/* Masroufi design tokens.
+   Copied from the Paper file "Masroufi · مصروفي" (Foundations page), token
+   hash 39d342a6. Paper is the source: change a value there first, then here.
+   Dark values are the --color-dark-* tokens from the same file. */
+
+:root {
+  --color-ground: #FFFFFF;
+  --color-surface: #F2F2F2;
+  --color-line: #E0E0E0;
+  --color-control: #8A8A8A;
+  --color-ink-2: #575757;
+  --color-ink: #000000;
+  --color-accent: #FFD21F;
+  --color-on-accent: #000000;
+  --color-positive: #1C7A44;
+  --color-attention: #8A5A00;
+  --color-negative: #B3261E;
+  /* Scrim behind sheets. Not in Paper yet. */
+  --color-scrim: rgba(0, 0, 0, 0.4);
+
+  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+
+  --text-caption: 12px;
+  --text-label: 14px;
+  --text-body: 16px;
+  --text-title: 20px;
+  --text-heading: 28px;
+  --text-display: 40px;
+  --text-amount: 84px;
+
+  --leading-caption: 18px;
+  --leading-label: 20px;
+  --leading-body: 24px;
+  --leading-title: 28px;
+  --leading-heading: 36px;
+  --leading-display: 48px;
+  --leading-amount: 92px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --tracking-tight: -0.03em;
+  --opacity-disabled: 40%;
+
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+  --spacing-12: 48px;
+  --spacing-target: 44px;
+
+  --radius-row: 10px;
+  --radius-control: 14px;
+  --radius-button: 18px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+}
+
+[data-theme="dark"] {
+  --color-ground: #000000;
+  --color-surface: #1C1C1C;
+  --color-line: #2E2E2E;
+  --color-control: #7A7A7A;
+  --color-ink-2: #B5B5B5;
+  --color-ink: #FFFFFF;
+  --color-positive: #5FD08E;
+  --color-attention: #FFC266;
+  --color-negative: #FF7A70;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+}

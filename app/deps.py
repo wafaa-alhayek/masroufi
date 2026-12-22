@@ -8,6 +8,17 @@ from app.weather import TemperatureSource, build_temperature_source
 _classifier: Classifier | None = None
 _cleaner: NoteCleaner | None = None
 _temperatures: TemperatureSource | None = None
+_line_matcher = None
+
+
+def get_line_matcher():
+    """One receipt-line matcher per process, like the classifier."""
+    global _line_matcher
+    if _line_matcher is None:
+        from app.receipts.match import build_line_matcher
+
+        _line_matcher = build_line_matcher()
+    return _line_matcher
 
 
 def get_classifier() -> Classifier:
@@ -25,7 +36,10 @@ def get_cleaner() -> NoteCleaner:
 
 
 async def close_all() -> None:
-    global _classifier, _cleaner, _temperatures
+    global _classifier, _cleaner, _temperatures, _line_matcher
+    if _line_matcher is not None:
+        await _line_matcher.aclose()
+        _line_matcher = None
     if _classifier is not None:
         await _classifier.aclose()
         _classifier = None

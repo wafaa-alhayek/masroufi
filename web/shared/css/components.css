@@ -1,0 +1,177 @@
+/* Masroufi components. Layout uses only flex, padding and gap (no grid, no
+   margin) so every screen can be ported into Paper, which accepts only those. */
+
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap");
+
+* { box-sizing: border-box; }
+html, body { padding: 0; border: 0; }
+/* The phone sits at the top-left of the page whatever the window width. */
+body { margin: 0; background: var(--color-ground); display: flex; direction: ltr; }
+
+/* ---- The phone ---------------------------------------------------- */
+.screen {
+  width: 390px; height: 844px; overflow: hidden; position: relative;
+  display: flex; flex-direction: column;
+  background: var(--color-ground); color: var(--color-ink);
+  font-family: var(--font-sans); direction: rtl;
+  -webkit-font-smoothing: antialiased;
+}
+.scroll { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.pad { padding-inline: var(--spacing-5); }
+.stack { display: flex; flex-direction: column; }
+.inline { display: flex; align-items: center; }
+.between { justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+.gap-1 { gap: var(--spacing-1); } .gap-2 { gap: var(--spacing-2); }
+.gap-3 { gap: var(--spacing-3); } .gap-4 { gap: var(--spacing-4); }
+.gap-6 { gap: var(--spacing-6); }
+.pt-2 { padding-top: var(--spacing-2); } .pt-4 { padding-top: var(--spacing-4); }
+.pt-5 { padding-top: var(--spacing-5); } .pt-6 { padding-top: var(--spacing-6); }
+.pt-8 { padding-top: var(--spacing-8); }
+.pb-2 { padding-bottom: var(--spacing-2); }
+
+/* ---- Type ----------------------------------------------------------
+   Body text never goes below 14px: phones here are often old, dim and
+   cracked, and read outdoors. 12px is for tab labels only. */
+.amount  { font-size: var(--text-amount); line-height: var(--leading-amount); font-weight: 700; letter-spacing: var(--tracking-tight); }
+.display { font-size: var(--text-display); line-height: var(--leading-display); font-weight: 700; letter-spacing: var(--tracking-tight); }
+.heading { font-size: var(--text-heading); line-height: var(--leading-heading); font-weight: 700; letter-spacing: -0.02em; }
+.title   { font-size: var(--text-title); line-height: var(--leading-title); font-weight: 600; }
+.body    { font-size: var(--text-body); line-height: var(--leading-body); }
+.label   { font-size: var(--text-label); line-height: var(--leading-label); font-weight: 600; }
+.meta    { font-size: var(--text-label); line-height: var(--leading-label); color: var(--color-ink-2); }
+.unit    { font-weight: 400; color: var(--color-ink-2); }
+.strong  { font-weight: 600; }
+.muted   { color: var(--color-ink-2); }
+.attn    { color: var(--color-attention); font-weight: 600; }
+.pos     { color: var(--color-positive); font-weight: 600; }
+.neg     { color: var(--color-negative); font-weight: 600; }
+.struck  { text-decoration: line-through; color: var(--color-ink-2); }
+.num     { font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+
+/* ---- Status bar --------------------------------------------------- */
+.statusbar { display: flex; align-items: center; justify-content: space-between; padding: 21px 32px 19px; direction: ltr; flex-shrink: 0; }
+.statusbar .time { font: 600 17px/22px system-ui, sans-serif; color: var(--color-ink); }
+.statusbar svg path { fill: var(--color-ink); }
+
+/* ---- Header -------------------------------------------------------- */
+.header { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-3); padding: 4px var(--spacing-5) 0; min-height: 48px; flex-shrink: 0; }
+.icon-btn { width: 44px; height: 44px; border-radius: 22px; background: var(--color-surface); display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 0; }
+.icon-btn svg { width: 18px; height: 18px; stroke: var(--color-ink); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.plain { background: transparent; }
+
+/* ---- Segmented control -------------------------------------------- */
+.seg { display: flex; padding: 4px; border-radius: var(--radius-control); background: var(--color-surface); }
+.seg > div { flex: 1; height: 40px; border-radius: var(--radius-row); display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 18px; color: var(--color-ink-2); }
+.seg > .on { background: var(--color-ground); color: var(--color-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+[data-theme="dark"] .seg > .on { background: var(--color-line); }
+
+/* ---- Rows ---------------------------------------------------------- */
+.list { display: flex; flex-direction: column; }
+.row { display: flex; align-items: center; gap: var(--spacing-3); padding-block: 14px; border-bottom: 1px solid var(--color-line); min-height: 56px; }
+.row:last-child { border-bottom: 0; }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-title { font-size: 16px; line-height: 22px; font-weight: 500; }
+.row-meta { font-size: 14px; line-height: 20px; color: var(--color-ink-2); }
+.row-end { width: 72px; flex-shrink: 0; font-size: 16px; line-height: 22px; font-weight: 600; text-align: left; }
+.row-end.wide { width: auto; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 2px; }
+
+/* Check lane: the same 28px slot on every row, ticked or not. */
+.check { width: 28px; height: 28px; border-radius: var(--radius-pill); border: 2px solid var(--color-control); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.check.on { background: var(--color-ink); border-color: var(--color-ink); }
+.check svg { width: 16px; height: 16px; stroke: var(--color-ground); fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.check.na { border-style: dashed; }
+
+/* ---- Chips and choices -------------------------------------------- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { height: 44px; padding-inline: 16px; border-radius: var(--radius-pill); border: 1.5px solid var(--color-control); display: flex; align-items: center; font-size: 14px; line-height: 18px; color: var(--color-ink); white-space: nowrap; }
+.chip.on { border: 2px solid var(--color-ink); font-weight: 600; }
+.chip.dash { border-style: dashed; }
+.chip.small { height: 36px; padding-inline: 12px; font-size: 14px; background: var(--color-surface); border: 0; font-weight: 600; }
+
+.choices { display: flex; flex-direction: column; gap: 8px; }
+.choices .pair { display: flex; gap: 8px; }
+.choice { flex: 1; min-height: 56px; padding: 8px 12px; border-radius: var(--radius-control); border: 1.5px solid #CFCFCF; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 16px; line-height: 20px; text-align: center; }
+[data-theme="dark"] .choice { border-color: var(--color-line); }
+.choice.on { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-ground); font-weight: 600; }
+.choice small { font-size: 13px; line-height: 18px; color: var(--color-ink-2); font-weight: 400; }
+.choice.on small { color: var(--color-ground); opacity: .8; }
+
+/* ---- Buttons --------------------------------------------------------
+   One yellow button per screen, and its label says exactly what happens. */
+.actions { display: flex; flex-direction: column; gap: 6px; padding: var(--spacing-4) var(--spacing-5) 28px; flex-shrink: 0; }
+.btn { height: 60px; border-radius: var(--radius-button); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; line-height: 26px; font-weight: 700; border: 0; }
+.btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+.btn-primary.disabled { opacity: var(--opacity-disabled); }
+.btn-secondary { height: 52px; background: transparent; border: 1.5px solid var(--color-ink); color: var(--color-ink); font-size: 16px; font-weight: 600; }
+.btn-quiet { height: 44px; font-size: 14px; font-weight: 500; color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Fields --------------------------------------------------------- */
+.field-label { font-size: 14px; line-height: 20px; font-weight: 600; }
+.field { height: 56px; border-radius: var(--radius-control); border: 1.5px solid var(--color-control); display: flex; align-items: center; padding-inline: 16px; gap: 8px; font-size: 17px; line-height: 24px; }
+.field.focus { border-color: var(--color-ink); border-width: 2px; }
+.field .placeholder { color: var(--color-ink-2); }
+.hint { font-size: 14px; line-height: 20px; color: var(--color-ink-2); }
+
+/* Stepper: big targets, the number in the middle. */
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper .step { width: 44px; height: 44px; border-radius: 22px; background: var(--color-surface); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; }
+.stepper .value { min-width: 72px; text-align: center; font-size: 20px; font-weight: 700; }
+
+/* ---- Surfaces ------------------------------------------------------- */
+.card { border-radius: var(--radius-control); background: var(--color-surface); padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-2); }
+.card.outline { background: transparent; border: 1.5px solid var(--color-ink); }
+.tiles { display: flex; gap: 8px; }
+.tile { flex: 1; border-radius: var(--radius-control); background: var(--color-surface); padding: var(--spacing-4); display: flex; flex-direction: column; gap: 2px; }
+
+.meter { height: 10px; border-radius: var(--radius-pill); background: var(--color-surface); display: flex; overflow: hidden; }
+.card .meter { background: var(--color-line); }
+.meter > i { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--color-ink); }
+.meter > i.attn { background: var(--color-attention); }
+.meter > i.neg { background: var(--color-negative); }
+.meter.thin { height: 6px; }
+
+/* Shelf-life bar: how much of its life a holding has used. */
+.life { display: flex; align-items: center; gap: 8px; }
+.life .meter { flex: 1; height: 6px; }
+
+/* ---- Banner (offline, sync, stale) --------------------------------- */
+.banner { display: flex; align-items: center; gap: 10px; padding: 10px var(--spacing-5); background: var(--color-surface); font-size: 14px; line-height: 20px; flex-shrink: 0; }
+.banner svg { width: 18px; height: 18px; flex-shrink: 0; stroke: var(--color-ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Sheet ---------------------------------------------------------- */
+.scrim { position: absolute; inset: 0; background: var(--color-scrim); display: flex; flex-direction: column; justify-content: flex-end; }
+.sheet { background: var(--color-ground); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; display: flex; flex-direction: column; }
+.grabber { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--color-line); }
+.dimmed { opacity: .35; filter: saturate(0); }
+
+/* ---- Toast with undo ----------------------------------------------- */
+.toast { position: absolute; inset-inline: 16px; bottom: 104px; border-radius: var(--radius-control); background: var(--color-ink); color: var(--color-ground); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px 0 16px; padding-inline-start: 16px; height: 52px; font-size: 15px; }
+.toast b { color: var(--color-accent); font-weight: 700; padding-inline: 12px; height: 44px; display: flex; align-items: center; }
+
+/* ---- Empty state ---------------------------------------------------- */
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 40px; text-align: center; }
+.empty svg { width: 56px; height: 56px; stroke: var(--color-control); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Tab bar -------------------------------------------------------- */
+.tabbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 26px; border-top: 1px solid var(--color-line); background: var(--color-ground); flex-shrink: 0; }
+.tab { width: 60px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; line-height: 16px; color: var(--color-ink-2); }
+.tab svg { width: 24px; height: 24px; fill: none; stroke: var(--color-control); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tab.on { color: var(--color-ink); font-weight: 600; }
+.tab.on svg { stroke: var(--color-ink); stroke-width: 2.2; }
+.tab-add { width: 56px; height: 56px; border-radius: var(--radius-button); background: var(--color-accent); display: flex; align-items: center; justify-content: center; }
+.tab-add svg { width: 26px; height: 26px; stroke: var(--color-on-accent); stroke-width: 2.4; stroke-linecap: round; fill: none; }
+
+/* Small icons in text */
+.ic { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ic.lg { width: 20px; height: 20px; }
+
+/* ---- Dark-mode corrections ----------------------------------------
+   A sheet on a black scrim needs its own surface to have an edge, and the
+   inverted toast cannot carry yellow text (it fails contrast on white). */
+[data-theme="dark"] .sheet { background: var(--color-surface); }
+[data-theme="dark"] .sheet .field { background: var(--color-ground); }
+[data-theme="dark"] .toast b { color: var(--color-ground); text-decoration: underline; text-underline-offset: 3px; }
+[data-theme="dark"] .sheet .step,
+[data-theme="dark"] .sheet .chip.small { background: var(--color-line); }

@@ -16,6 +16,7 @@ from app.routers import (
     kitchen,
     pantry,
     prices,
+    questions,
     receipts,
     transactions,
 )
@@ -47,6 +48,7 @@ app.include_router(bootstrap.router, prefix="/api/bootstrap", tags=["bootstrap"]
 app.include_router(home.router, prefix="/api/home", tags=["home"])
 app.include_router(budgets.router, prefix="/api/budgets", tags=["budgets"])
 app.include_router(debts.router, prefix="/api/debts", tags=["debts"])
+app.include_router(questions.router, prefix="/api/questions", tags=["questions"])
 app.include_router(receipts.router, prefix="/api/receipts", tags=["receipts"])
 
 

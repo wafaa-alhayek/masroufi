@@ -208,8 +208,21 @@ whoever maintains them next should be able to change a word in a text editor:
 styles, the API client and offline queue, the screen frame, toasts, sheets and
 the router). What works so far:
 
-- **Home** («مصروفي»): this week's grocery spending, how long the cupboard lasts,
-  what to use soon.
+- **Home** («مصروفي»): this week's grocery spending, this month's spending and
+  how much still needs a category, how long the cupboard lasts, what to use soon.
+- **Expenses** («مصروفي»): a month at a time, with the total, the four biggest
+  categories and every expense by day. Expenses the app could not place are
+  counted, and can be shown on their own; giving one a category teaches the
+  shop, so the rest from that shop are settled too. An expense can be
+  corrected, or removed: one typed by hand is deleted, an imported one is only
+  left out of the totals (deleting it would bring it back with the next
+  import). «تراجع» undoes either.
+- **New expense** (the + in «مصروفي»): amount, what or where (recent places one
+  tap away, shared with the kitchen's buy sheet), an optional category, how it
+  was paid, and the day. «على الدفتر» records goods on a shop's tab: spending
+  today, and owed to that shop in «الدفتر». Money in (a transfer, a wage) is the
+  other half of the same screen. Saved offline, it shows in the list as
+  waiting, and «تراجع» takes it back out of the queue before it is sent.
 - **Kitchen** («مطبخي»): today's and the week's shopping lists with cost ranges and how old
   each price is; buying a line (amount, quantity, shop, how it was paid), «من
   المؤونة», and «غير متوفر» with substitutes; the week's plan, choosing dishes,
@@ -237,8 +250,8 @@ the connection returns. It carries a `key` made at the moment of the tap, so a
 write sent twice is recorded once.
 
 The screens follow the designs in the separate design folder (`masroufi-design`);
-`web/shared/css/tokens.css` and `components.css` are copied from it. Expenses, debts,
-receipts and setup are designed but not connected yet.
+`web/shared/css/tokens.css` and `components.css` are copied from it. Debts, receipts and
+the money app's own setup are designed but not connected yet.
 
 ## API
 

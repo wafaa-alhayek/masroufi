@@ -46,7 +46,7 @@ chaquopy {
 
 // app/, web/ and data/ are zipped into the APK as they are in the repo, and
 // unpacked on the phone, so every Path(__file__) lookup finds a real folder.
-val bundle by tasks.registering(Zip::class) {
+val zipBackend by tasks.registering(Zip::class) {
     from(rootDir.parentFile) {
         include("app/**", "web/**", "data/**")
         exclude("**/__pycache__/**", "**/*.db")
@@ -54,7 +54,7 @@ val bundle by tasks.registering(Zip::class) {
     archiveFileName.set("bundle.zip")
     destinationDirectory.set(layout.buildDirectory.dir("generated/bundle"))
 }
-tasks.named("preBuild") { dependsOn(bundle) }
+tasks.named("preBuild") { dependsOn(zipBackend) }
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")

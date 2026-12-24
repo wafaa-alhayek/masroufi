@@ -63,3 +63,41 @@ jobs:
         with:
           name: masroufi-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
+
+  # Opens the APK on an emulator: the backend must start inside it and the
+  # money screen must load. Keeps a screenshot and the log.
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: masroufi-debug-apk
+          path: apk
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r apk/*.apk
+            adb logcat -c
+            adb shell am start -n ps.masroufi/.MainActivity
+            ok=0; for i in $(seq 1 90); do if adb logcat -d | grep -q "Application startup complete"; then ok=1; break; fi; sleep 2; done
+            sleep 12
+            adb exec-out screencap -p > screen.png
+            adb logcat -d > logcat.txt
+            grep -E "python|uvicorn|Traceback|Error" logcat.txt | tail -60
+            test $ok = 1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: |
+            screen.png
+            logcat.txt

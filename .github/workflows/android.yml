@@ -11,7 +11,33 @@ on:
   workflow_dispatch:
 
 jobs:
+  pydantic-core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: wheels
+          key: pydantic-core-2.46.5-cp312-${{ matrix.abi }}-${{ hashFiles('android/build-pydantic-core.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: pip install maturin wheel
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash android/build-pydantic-core.sh ${{ matrix.abi }} wheels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.abi }}
+          path: wheels/*.whl
+
   apk:
+    needs: pydantic-core
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +48,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          merge-multiple: true
+          path: android/wheels
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"

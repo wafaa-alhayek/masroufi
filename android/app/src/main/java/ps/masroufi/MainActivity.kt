@@ -2,6 +2,7 @@ package ps.masroufi
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
@@ -11,10 +12,16 @@ import com.chaquo.python.android.AndroidPlatform
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
 import java.util.zip.ZipInputStream
 
 class MainActivity : AppCompatActivity() {
     private val port = 8765
+    // A fresh secret each launch: without it the local backend answers 403,
+    // so other apps on the phone cannot read or change the data.
+    private val token = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        .joinToString("") { "%02x".format(it) }
+    private val cookie get() = "masroufi_local=$token"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,7 +34,7 @@ class MainActivity : AppCompatActivity() {
         val bundleDir = unpackBundle()
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         Python.getInstance().getModule("launcher")
-            .callAttr("start", bundleDir.path, filesDir.path, port)
+            .callAttr("start", bundleDir.path, filesDir.path, port, token)
     }
 
     // Unpack app/, web/ and data/ once per installed version.
@@ -56,11 +63,13 @@ class MainActivity : AppCompatActivity() {
             try {
                 val c = URL(url).openConnection() as HttpURLConnection
                 c.connectTimeout = 500
+                c.setRequestProperty("Cookie", cookie)
                 if (c.responseCode in 200..399) break
             } catch (_: Exception) { }
             Thread.sleep(200)
         }
         runOnUiThread {
+            CookieManager.getInstance().setCookie("http://127.0.0.1:$port", "$cookie; Path=/")
             val web = WebView(this)
             web.settings.javaScriptEnabled = true
             web.settings.domStorageEnabled = true

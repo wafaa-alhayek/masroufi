@@ -32,6 +32,11 @@ chaquopy {
     defaultConfig {
         version = "3.12"
         pip {
+            // pydantic-core is built for Android by build-pydantic-core.sh,
+            // into android/wheels; nobody else publishes an Android build.
+            options("--find-links", rootDir.resolve("wheels").path)
+            install("pydantic==2.13.5")
+            install("pydantic-core==2.46.5")
             // The repo's requirements.txt, minus uvicorn's native extras
             // (uvloop, httptools), which have no Android build.
             install("fastapi==0.115.6")

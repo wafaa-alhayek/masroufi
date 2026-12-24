@@ -43,9 +43,16 @@ tar xzf src/pydantic_core-$CORE.tar.gz
 cd pydantic_core-$CORE
 maturin build --release --target "$RUST" --out dist
 
+# maturin names the module for desktop Linux (…-linux-gnu.so), which Android's
+# Python does not look for. Plain ".so" is a suffix every CPython accepts.
+python -m wheel unpack dist/*.whl -d unpacked
+SO=$(find unpacked -name "_pydantic_core*.so")
+mv "$SO" "$(dirname "$SO")/_pydantic_core.so"
+find unpacked -name "*.so"
+mkdir repacked && python -m wheel pack unpacked/pydantic_core-$CORE -d repacked
+
 # Chaquopy installs wheels tagged android_21_<abi>, like those in its index.
-WHL=$(ls dist/*.whl)
 python -m wheel tags --remove --python-tag cp312 --abi-tag cp312 \
-  --platform-tag "android_21_${ABI//-/_}" "$WHL"
-cp dist/*android_21*.whl "$OUT/"
+  --platform-tag "android_21_${ABI//-/_}" repacked/*.whl
+cp repacked/*android_21*.whl "$OUT/"
 ls -l "$OUT"

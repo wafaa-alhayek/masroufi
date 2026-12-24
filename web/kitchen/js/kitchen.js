@@ -294,7 +294,10 @@ async function viewPlan() {
     loadDishes(),
   ]);
   const byDay = {};
-  for (const m of plan) (byDay[m.plan_date] ||= {})[m.slot] = m;
+  for (const m of plan) {
+    byDay[m.plan_date] = byDay[m.plan_date] || {};
+    byDay[m.plan_date][m.slot] = m;
+  }
   const day0 = f.today();
 
   const days = Array.from({ length: 7 }, (_, i) => f.addDays(w, i)).map((d) => {
@@ -644,11 +647,11 @@ async function buildFromStart(btn) {
       const date = f.addDays(f.today(), next[slot]++);
       weeks.add(f.weekStart(date));
       const out = await api.send("POST", "/api/kitchen/plan", { plan_date: date, slot, dish_id: id });
-      queued ||= !!out.queued;
+      queued = queued || !!out.queued;
     }
     for (const w of weeks) {
       const out = await api.send("POST", `/api/kitchen/shopping-list?week_start=${w}`);
-      queued ||= !!out.queued;
+      queued = queued || !!out.queued;
     }
     chosen = new Set();
     toast(queued ? "حُفظت الخطة، وتُبنى القائمة عند الاتصال" : "قائمة التسوّق جاهزة");

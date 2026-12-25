@@ -243,10 +243,33 @@ const draft = {};
 function resetDraft() {
   Object.assign(draft, {
     kind: "out", amount: "", note: "", category: "", more: false,
-    source: recall("source", "cash"), party: "", on: f.today(),
+    source: recall("source", "cash"), party: "", on: f.today(), incoming: false,
   });
 }
 resetDraft();
+
+// An expense handed over by another app on the phone (House Hub's shopping):
+// #/add?amount=35.5&note=…&category=groceries&on=2031-03-05. It only fills the
+// screen in. Any app can send one, so each field is checked, and nothing is
+// recorded until the person presses save.
+function takeIncoming(query) {
+  const q = new URLSearchParams(query);
+  const amount = q.get("amount") || "";
+  const category = q.get("category") || "";
+  const on = q.get("on") || "";
+  resetDraft();
+  draft.incoming = true;
+  if (/^\d{1,7}(\.\d{1,2})?$/.test(amount) && Number(amount) > 0) draft.amount = amount;
+  draft.note = (q.get("note") || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (Object.keys(CAT).includes(category) && category !== "transfer_in") {
+    draft.category = category;
+    draft.more = !COMMON.includes(category);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(on) && !isNaN(new Date(on + "T12:00:00")) && on <= f.today()) draft.on = on;
+  // Drop the query, so a reload or «رجوع» does not fill the screen in again.
+  history.replaceState(null, "", "#/add");
+  return viewAdd();
+}
 let parties = null;
 
 async function viewAdd() {
@@ -272,6 +295,7 @@ function drawAdd() {
   root.innerHTML = `${banner()}
     <div class="header"><button class="icon-btn" data-act="add-close" aria-label="إغلاق">${ICON.close}</button><div class="title">${out ? "مصروف جديد" : "دخل جديد"}</div><div style="width:44px"></div></div>
     <div class="scroll">
+      ${d.incoming ? '<div class="hint pad pt-2">معبّأ من تطبيق آخر. راجعه ثم سجّله.</div>' : ""}
       <div class="pad pt-2"><div class="seg" role="tablist">
         <div role="tab" data-kind="out"${out ? ' class="on" aria-selected="true"' : ""}>مصروف</div>
         <div role="tab" data-kind="in"${out ? "" : ' class="on" aria-selected="true"'}>دخل</div></div></div>
@@ -341,7 +365,8 @@ async function saveAdd(btn) {
   try {
     const res = await api.send("POST", "/api/transactions", body);
     remember("source", d.source === "credit" ? "cash" : d.source);
-    if (out) remember("shops", [d.note.trim(), ...recall("shops", []).filter((s) => s !== d.note.trim())].slice(0, 6));
+    // A handed-over expense is named after one trip's items, not a place to reuse.
+    if (out && !d.incoming) remember("shops", [d.note.trim(), ...recall("shops", []).filter((s) => s !== d.note.trim())].slice(0, 6));
     const what = `${f.exact(v)} «${d.note.trim()}»`;
     resetDraft();
     month = f.monthKey(body.booked_on);
@@ -378,12 +403,16 @@ let startChecked = false;
 startApp({
   home: "#/home",
   routes: { "#/home": viewHome, "#/expenses": viewExpenses, "#/add": viewAdd },
-  fallback: (route) => (route.startsWith("#/soon/") ? () => viewSoon(route.slice(7)) : null),
+  fallback: (route) => {
+    if (route.startsWith("#/add?")) return () => takeIncoming(route.slice(6));
+    return route.startsWith("#/soon/") ? () => viewSoon(route.slice(7)) : null;
+  },
   tabFor: (route) => (route === "#/expenses" ? "expenses" : route.startsWith("#/soon/") ? route.slice(7) : "home"),
   // Setup (who eats at home, the parcel, the week's meals) lives in «مطبخي».
   // A household that has not done it is sent there first, once.
-  async before() {
-    if (startChecked) return false;
+  // An expense arriving from another app is not sent there: it would be lost.
+  async before(route) {
+    if (startChecked || route.startsWith("#/add?")) return false;
     startChecked = true;
     if (await needsStart()) {
       location.replace("/app/kitchen/#/start/welcome");
@@ -395,7 +424,7 @@ startApp({
     month: (a) => { month = f.shiftMonth(month, Number(a.dataset.d)); if (month > f.monthKey()) month = f.monthKey(); onlyReview = false; render(); },
     "only-review": () => { onlyReview = !onlyReview; render(); },
     txn: (a) => { const t = txns.find((x) => x.id === Number(a.dataset.txn)); if (t) txnSheet(t); },
-    "add-close": () => { history.length > 1 ? history.back() : (location.hash = "#/expenses"); },
+    "add-close": () => { if (draft.incoming) resetDraft(); history.length > 1 ? history.back() : (location.hash = "#/expenses"); },
     "add-save": (a) => saveAdd(a),
   },
 });

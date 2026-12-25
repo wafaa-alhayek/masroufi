@@ -1,0 +1,108 @@
+# Builds «مصروفي» as a debug APK, with the Python backend inside it, and
+# keeps the APK as a download on the run.
+name: android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "app/**", "web/**", "data/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", "app/**", "web/**", "data/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  # Phones in Gaza often run an old WebView that is never updated. The screens
+  # must parse as ES2020 (Chrome 80, early 2020): no ||=, no ??=, no #private.
+  web-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: for f in $(find web -name "*.js"); do npx -y acorn@8.14.0 --ecma2020 --module --silent "$f" || exit 1; done
+
+  pydantic-core:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: wheels
+          key: pydantic-core-2.46.5-cp312-${{ matrix.abi }}-${{ hashFiles('android/build-pydantic-core.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: pip install maturin wheel
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash android/build-pydantic-core.sh ${{ matrix.abi }} wheels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.abi }}
+          path: wheels/*.whl
+
+  apk:
+    needs: pydantic-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          merge-multiple: true
+          path: android/wheels
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: build
+        working-directory: android
+        run: gradle assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: masroufi-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+
+  # Opens the APK on an emulator: the backend must start inside it and the
+  # money screen must load. Keeps a screenshot and the log.
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: masroufi-debug-apk
+          path: apk
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          # The runner runs each line in its own shell, so each step is one line.
+          script: |
+            adb install -r apk/*.apk
+            adb logcat -c && adb shell am start -n ps.masroufi/.MainActivity && for i in $(seq 1 90); do adb logcat -d | grep -q "Application startup complete" && break; sleep 2; done
+            sleep 15 && adb exec-out screencap -p > screen.png && adb logcat -d > logcat.txt
+            grep -E "python|chromium" logcat.txt | tail -60
+            grep -q "Application startup complete" logcat.txt && ! grep -q "Uncaught" logcat.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: |
+            screen.png
+            logcat.txt

@@ -4,6 +4,10 @@ sqlmodel==0.0.22
 httpx==0.28.1
 pydantic-settings==2.7.0
 python-multipart==0.0.20
+# Statements: Excel (.xlsx, .xls) and PDF. All pure Python, so they run on Android.
+openpyxl==3.1.5
+xlrd==2.0.2
+pypdf==7.4.2
 
 # dev
 pytest==8.3.4

@@ -13,6 +13,11 @@ from .base import Decision
 # Arabic and transliterated keywords sit alongside English because that is what
 # the statements actually look like.
 _RULES: list[tuple[str, tuple[str, ...]]] = [
+    # First, because they name the provider they move money to: «حوالة إلى جوال
+    # باي» is a transfer, not a phone bill, and «شحن رصيد» is airtime, not fuel.
+    ("transfer_in", ("حوالة واردة", "حوالة من", "تحويل وارد", "تحويل من")),
+    ("transfer_out", ("حوالة صادرة", "حوالة إلى", "حوالة الى", "تحويل صادر", "تحويل إلى", "تحويل الى")),
+    ("communication", ("شحن رصيد", "رصيد جوال", "باقة")),
     ("water", ("مياه", "ماء", "miyah", "water", "tanker", "غالون")),
     ("cooking_gas", ("غاز", "gas", "cylinder", "اسطوانة")),
     ("power_fuel", ("كهرباء", "بنزين", "سولار", "diesel", "fuel", "petrol", "solar", "شحن")),

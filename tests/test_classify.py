@@ -15,6 +15,17 @@ def test_mock_classifies_arabic_notes():
     assert d.reducibility == 0
 
 
+@pytest.mark.parametrize("note, amount, category", [
+    ("حوالة إلى جوال باي", -200.0, "transfer_out"),
+    ("تحويل إلى بال باي", -50.0, "transfer_out"),
+    ("حوالة من أخي", 300.0, "transfer_in"),
+    ("شحن رصيد جوال", -20.0, "communication"),
+    ("فاتورة جوال", -45.0, "communication"),
+])
+def test_a_transfer_is_not_mistaken_for_the_provider_it_goes_to(note, amount, category):
+    assert asyncio.run(MockClassifier().classify(note, amount, "ILS")).category == category
+
+
 def test_unrecognised_note_goes_to_review():
     d = asyncio.run(MockClassifier().classify("MISC DEBIT 7781", -22.0, "ILS"))
     assert d.needs_review(threshold=0.70)

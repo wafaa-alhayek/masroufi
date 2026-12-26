@@ -42,7 +42,18 @@ _EXTERNAL_ID_ALIASES = (
     "رقم المرجع",
 )
 
-_DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%d.%m.%Y", "%Y/%m/%d")
+_DATE_FORMATS = (
+    "%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%d.%m.%Y", "%Y/%m/%d",
+    "%d/%m/%y", "%d-%m-%y", "%d-%b-%Y", "%d %b %Y",
+)
+
+# Arabic-Indic (٠١٢) and Persian (۰۱۲) digits, and the Arabic decimal and
+# thousands separators, as plain ASCII.
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
+
+
+def western_digits(text: str) -> str:
+    return text.translate(_DIGITS)
 
 
 class ImportError_(ValueError):
@@ -50,12 +61,28 @@ class ImportError_(ValueError):
 
 
 def parse_csv(raw: bytes, batch: str, default_currency: Currency = Currency.ILS) -> list[Transaction]:
-    text = _decode(raw)
-    reader = csv.DictReader(io.StringIO(text))
-    if not reader.fieldnames:
+    rows = list(csv.reader(io.StringIO(_decode(raw))))
+    return parse_table(rows, batch, default_currency)
+
+
+# Bank exports, Excel ones above all, often open with a title, the account
+# number and the period before the real header. It is looked for in this many
+# rows.
+_HEADER_SEARCH_ROWS = 30
+
+
+def parse_table(rows: list[list], batch: str, default_currency: Currency = Currency.ILS) -> list[Transaction]:
+    """Rows of cells, from a CSV, Excel or anything else with columns.
+
+    A cell is text, a number, or a date (Excel gives dates as dates)."""
+    rows = [[_cell(c) for c in row] for row in rows]
+    rows = [row for row in rows if any(c != "" for c in row)]
+    if not rows:
         raise ImportError_("The file has no header row.")
 
-    headers = {(h or "").strip().casefold(): (h or "") for h in reader.fieldnames}
+    at = _header_row(rows)
+    names = [str(c).strip() for c in rows[at]]
+    headers = {n.casefold(): n for n in names if n}
     date_col = _find(headers, _DATE_ALIASES)
     note_col = _find(headers, _NOTE_ALIASES)
     amount_col = _find(headers, _AMOUNT_ALIASES)
@@ -65,7 +92,7 @@ def parse_csv(raw: bytes, batch: str, default_currency: Currency = Currency.ILS)
     external_col = _find(headers, _EXTERNAL_ID_ALIASES)
 
     if date_col is None:
-        raise ImportError_(f"No date column found. Saw: {', '.join(reader.fieldnames)}")
+        raise ImportError_(f"No date column found. Saw: {', '.join(n for n in names if n)}")
     if note_col is None:
         raise ImportError_(
             "No description or note column found. The note is what makes a "
@@ -75,7 +102,8 @@ def parse_csv(raw: bytes, batch: str, default_currency: Currency = Currency.ILS)
         raise ImportError_("No amount, debit or credit column found.")
 
     out: list[Transaction] = []
-    for lineno, row in enumerate(reader, start=2):
+    for cells in rows[at + 1 :]:
+        row = {name: cells[i] if i < len(cells) else "" for i, name in enumerate(names) if name}
         booked_on = _parse_date(row.get(date_col, ""))
         if booked_on is None:
             continue  # Skip subtotal and footer rows rather than failing the file.
@@ -84,8 +112,8 @@ def parse_csv(raw: bytes, batch: str, default_currency: Currency = Currency.ILS)
         if amount is None:
             continue
 
-        note = (row.get(note_col) or "").strip()
-        external_id = (row.get(external_col) or "").strip() if external_col else ""
+        note = str(row.get(note_col) or "").strip()
+        external_id = str(row.get(external_col) or "").strip() if external_col else ""
         out.append(
             Transaction(
                 booked_on=booked_on,
@@ -102,6 +130,30 @@ def parse_csv(raw: bytes, batch: str, default_currency: Currency = Currency.ILS)
     if not out:
         raise ImportError_("No transactions could be read from the file.")
     return out
+
+
+def _cell(value):
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _header_row(rows: list[list]) -> int:
+    """The first row that names a date column and some amount column. The
+    first row when none does, so the error names what the file has."""
+    for i, row in enumerate(rows[:_HEADER_SEARCH_ROWS]):
+        headers = {str(c).strip().casefold(): str(c) for c in row if str(c).strip()}
+        has_date = _find(headers, _DATE_ALIASES) is not None
+        has_money = any(_find(headers, a) is not None for a in (_AMOUNT_ALIASES, _DEBIT_ALIASES, _CREDIT_ALIASES))
+        if has_date and has_money:
+            return i
+    return 0
 
 
 def _decode(raw: bytes) -> str:
@@ -126,15 +178,19 @@ def _find(headers: dict[str, str], aliases: tuple[str, ...]) -> str | None:
     return None
 
 
-def _parse_date(value: str) -> date | None:
-    value = (value or "").strip()
+def _parse_date(value) -> date | None:
+    if isinstance(value, date):
+        return value
+    value = western_digits(str(value or "")).strip()
     if not value:
         return None
-    for fmt in _DATE_FORMATS:
-        try:
-            return datetime.strptime(value, fmt).date()
-        except ValueError:
-            continue
+    # "05/01/2026 10:22": the time is not needed.
+    for candidate in (value, value.split()[0]):
+        for fmt in _DATE_FORMATS:
+            try:
+                return datetime.strptime(candidate, fmt).date()
+            except ValueError:
+                continue
     return None
 
 
@@ -159,7 +215,9 @@ def _parse_amount(
 def _to_float(value) -> float | None:
     if value is None:
         return None
-    text = _NUM_JUNK.sub("", str(value)).strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    text = _NUM_JUNK.sub("", western_digits(str(value))).strip()
     if not text:
         return None
     negative = text.startswith("(") and text.endswith(")")
@@ -167,6 +225,9 @@ def _to_float(value) -> float | None:
     # Thousands separators only — a comma decimal separator is not used in these
     # exports, and stripping them is safer than guessing per row.
     text = text.replace(",", "")
+    # A trailing minus, as some banks print debits: "120.00-".
+    if text.endswith("-") and not text.startswith("-"):
+        text = "-" + text[:-1]
     try:
         number = float(text)
     except ValueError:

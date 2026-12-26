@@ -142,7 +142,8 @@ async function viewExpenses() {
     ? [...days.entries()].map(([d, ts]) => `<div class="pad pt-5"><div class="meta strong">${f.dayLabel(d)}</div><div class="list">${ts.map(row).join("")}</div></div>`).join("")
     : `<div class="empty" style="padding-top:32px"><div class="title">لا مصاريف مسجّلة في ${f.monthName(month)}</div>
         <div class="meta">${thisMonth ? "يُسجَّل المصروف في ثوانٍ، ومشتريات قائمة المطبخ تظهر هنا تلقائيًا." : "لم يُسجَّل شيء في هذا الشهر."}</div>
-        ${thisMonth ? '<button class="btn-quiet" data-go="#/add">تسجيل مصروف</button>' : ""}</div>`;
+        ${thisMonth ? '<button class="btn-quiet" data-go="#/add">تسجيل مصروف</button>' : ""}
+        <button class="btn-quiet" data-go="#/import">استيراد كشف حساب</button></div>`;
 
   page(`
     <div class="pad stack gap-4">
@@ -157,6 +158,7 @@ async function viewExpenses() {
       <div class="body muted">صُرف في ${f.monthName(month)}</div>
       <div class="amount num" style="font-size:48px;line-height:56px">${f.exact(sum.total_out)}</div>
       ${extra ? `<div class="meta">${extra}</div>` : ""}
+      <div><button class="btn-quiet" data-go="#/import">استيراد كشف حساب</button></div>
     </div>
     ${review}${onlyReview ? "" : breakdown}${listHtml}`, "expenses");
 }
@@ -360,6 +362,105 @@ async function saveAdd(btn) {
   }
 }
 
+// ------------------------------------------------------------------ import --
+// A statement from the bank (PDF or Excel), or any CSV. Wallets give
+// screenshots instead; reading those comes with the on-phone OCR.
+
+const IMPORT_FROM = [["bop", "بنك فلسطين"], ["jawwalpay", "جوال باي"], ["palpay", "بال باي"]];
+const imp = { source: recall("import-source", "bop"), file: null, busy: false, result: null, error: "" };
+
+function importError(err) {
+  const d = err.message || "";
+  if (err.status === 0) return "تعذّر الوصول. حاول مرة أخرى بعد قليل.";
+  if (err.status === 413) return "الملف أكبر من 5 ميغابايت. صدّر فترة أقصر، شهرًا مثلًا.";
+  if (d.includes("picture")) return "هذه صورة، وقراءة لقطات الشاشة لم تُضَف بعد. اختر ملف PDF أو Excel.";
+  if (d.includes("password")) return "ملف الـPDF مقفل بكلمة سر. صدّر الكشف بصيغة Excel، أو احفظ الـPDF دون كلمة سر.";
+  if (d.includes("scan")) return "هذا الـPDF صورة ممسوحة لا نص فيها. صدّر الكشف بصيغة Excel إن أمكن.";
+  return "لم تُقرأ أي حركات من هذا الملف. هل هو كشف حساب؟ صيغة Excel تُقرأ بأدق ما يمكن.";
+}
+
+function viewImport() {
+  const t = root.querySelector(".toast");
+  const r = imp.result;
+  const close = `<div class="header"><button class="icon-btn" data-act="imp-close" aria-label="إغلاق">${ICON.close}</button><div class="title">استيراد كشف حساب</div><div style="width:44px"></div></div>`;
+
+  if (r) {
+    const lines = [
+      r.auto_categorised ? `${f.count(r.auto_categorised, "حركة واحدة", "حركتان", "حركات", "حركة")} صُنّفت تلقائيًا` : "",
+      r.needs_review ? `<span class="attn">${f.count(r.needs_review, "حركة واحدة تحتاج", "حركتان تحتاجان", "حركات تحتاج", "حركة تحتاج")} تصنيفًا</span>` : "",
+      r.duplicates_skipped ? `${f.count(r.duplicates_skipped, "حركة واحدة كانت", "حركتان كانتا", "حركات كانت", "حركة كانت")} مسجّلة من قبل، فلم تُكرَّر` : "",
+      r.transfers_linked ? `${f.count(r.transfers_linked, "تحويل واحد", "تحويلان", "تحويلات", "تحويلًا")} بين حساباتك، لا يُحسب مصروفًا` : "",
+    ].filter(Boolean);
+    const span = r.first_on ? (r.first_on === r.last_on ? f.dayLabel(r.first_on) : `من ${f.dayLabel(r.first_on)} إلى ${f.dayLabel(r.last_on)}`) : "";
+    root.innerHTML = `${banner()}${close}
+      <div class="scroll"><div class="pad stack gap-2 pt-6">
+        <div class="body muted">${r.imported ? "أُضيف إلى المصاريف" : "لا جديد في هذا الكشف"}</div>
+        <div class="amount num" style="font-size:48px;line-height:56px">${r.imported ? f.count(r.imported, "حركة واحدة", "حركتان", "حركات", "حركة") : "0"}</div>
+        ${span ? `<div class="meta">${span}</div>` : ""}
+        <div class="stack gap-2 pt-4">${lines.map((l) => `<div class="body">${l}</div>`).join("")}</div>
+      </div></div>
+      <div class="actions">
+        ${r.needs_review ? '<button class="btn btn-primary" data-act="imp-review">تصنيف ما يحتاج</button>' : '<button class="btn btn-primary" data-act="imp-done">عرض المصاريف</button>'}
+        <button class="btn-quiet" data-act="imp-again">استيراد كشف آخر</button>
+      </div>`;
+    placeToast(t);
+    return;
+  }
+
+  const wallet = imp.source !== "bop";
+  const file = imp.file;
+  const size = file ? (file.size > 1048576 ? `${(file.size / 1048576).toFixed(1)} ميغابايت` : `${Math.max(1, Math.round(file.size / 1024))} كيلوبايت`) : "";
+  const label = imp.busy ? "جارٍ قراءة الكشف…" : file ? "استيراد الكشف" : "اختيار ملف أولًا";
+  root.innerHTML = `${banner()}${close}
+    <div class="scroll">
+      <div class="stack gap-2 pad pt-4">
+        <div class="field-label">من أين الكشف؟</div>
+        ${chips("imp-src", IMPORT_FROM, imp.source)}
+        ${wallet ? '<div class="meta">تعطي المحفظة لقطات شاشة في الغالب، وقراءتها تأتي قريبًا. إن كان لديك منها ملف PDF أو Excel فاختره هنا.</div>' : ""}
+      </div>
+      <div class="stack gap-2 pad pt-5">
+        <div class="field-label">الملف</div>
+        <button class="card outline" data-act="imp-pick" style="width:100%;text-align:start">
+          <div class="label">${file ? f.esc(file.name) : "اختيار ملف الكشف"}</div>
+          <div class="meta">${file ? size : "PDF أو Excel أو CSV، حتى 5 ميغابايت"}</div>
+        </button>
+        <input type="file" id="imp-file" accept=".pdf,.xlsx,.xls,.csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none">
+        ${imp.error ? `<div class="body attn" role="alert">${f.esc(imp.error)}</div>` : ""}
+        <div class="meta pt-2">لا يُحفظ الملف نفسه، بل الحركات التي فيه. والحركات المسجّلة من قبل لا تتكرّر، فاستيراد الكشف نفسه مرتين آمن.</div>
+      </div>
+    </div>
+    <div class="actions"><button class="btn btn-primary${file && !imp.busy ? "" : " disabled"}" data-act="imp-go">${label}</button></div>`;
+  placeToast(t);
+
+  wireChips(root, "imp-src", (v) => { imp.source = v; imp.error = ""; remember("import-source", v); viewImport(); });
+  root.querySelector("#imp-file").addEventListener("change", (e) => {
+    imp.file = e.target.files[0] || null;
+    imp.error = imp.file && imp.file.size > 5 * 1048576 ? "الملف أكبر من 5 ميغابايت. صدّر فترة أقصر، شهرًا مثلًا." : "";
+    viewImport();
+  });
+}
+
+async function runImport() {
+  if (!imp.file || imp.busy) return root.querySelector("#imp-file")?.click();
+  imp.busy = true; imp.error = ""; viewImport();
+  try {
+    imp.result = await api.upload(`/api/import?source=${imp.source}`, imp.file);
+    imp.file = null;
+  } catch (err) {
+    imp.error = importError(err);
+  }
+  imp.busy = false;
+  viewImport();
+}
+
+function leaveImport(review) {
+  const r = imp.result;
+  Object.assign(imp, { file: null, result: null, error: "", busy: false });
+  if (r?.last_on) month = f.monthKey(r.last_on);
+  onlyReview = !!review;
+  location.hash = "#/expenses";
+}
+
 // ------------------------------------------------------------------- soon --
 
 function viewSoon(name) {
@@ -377,7 +478,7 @@ let startChecked = false;
 
 startApp({
   home: "#/home",
-  routes: { "#/home": viewHome, "#/expenses": viewExpenses, "#/add": viewAdd },
+  routes: { "#/home": viewHome, "#/expenses": viewExpenses, "#/add": viewAdd, "#/import": viewImport },
   fallback: (route) => (route.startsWith("#/soon/") ? () => viewSoon(route.slice(7)) : null),
   tabFor: (route) => (route === "#/expenses" ? "expenses" : route.startsWith("#/soon/") ? route.slice(7) : "home"),
   // Setup (who eats at home, the parcel, the week's meals) lives in «مطبخي».
@@ -397,6 +498,12 @@ startApp({
     txn: (a) => { const t = txns.find((x) => x.id === Number(a.dataset.txn)); if (t) txnSheet(t); },
     "add-close": () => { history.length > 1 ? history.back() : (location.hash = "#/expenses"); },
     "add-save": (a) => saveAdd(a),
+    "imp-pick": () => root.querySelector("#imp-file")?.click(),
+    "imp-go": () => runImport(),
+    "imp-close": () => { if (!imp.busy) leaveImport(false); },
+    "imp-done": () => leaveImport(false),
+    "imp-review": () => leaveImport(true),
+    "imp-again": () => { Object.assign(imp, { file: null, result: null, error: "" }); viewImport(); },
   },
 });
 

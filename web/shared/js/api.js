@@ -68,15 +68,15 @@ export function unqueue(key) {
   return true;
 }
 
-// A write. Offline, or when the network drops mid-request, it is queued and
+// A write. When the server cannot be reached it is queued and
 // { queued: true } comes back. A refusal from the server (4xx) is not queued:
 // replaying it would only fail again.
+//
+// It is always tried first, even when the phone says it is offline: in the
+// APK the server is on the phone itself, so "no internet" does not mean "no
+// server". navigator.onLine only says whether there is a network.
 export async function send(method, path, body, label = "") {
   const item = { method, path, body, label, at: Date.now() };
-  if (!navigator.onLine) {
-    save([...queued(), item]);
-    return { queued: true };
-  }
   try {
     return await request(method, path, body);
   } catch (err) {
@@ -92,7 +92,7 @@ let flushing = false;
 // failure; drops an item the server refuses, so one bad write cannot block
 // the rest. Returns how many were sent.
 export async function flush() {
-  if (flushing || !navigator.onLine) return 0;
+  if (flushing || !queued().length) return 0;
   flushing = true;
   let sent = 0;
   try {
@@ -118,3 +118,6 @@ export async function flush() {
 }
 
 window.addEventListener("online", () => flush());
+// The network can come back without an "online" event (a server restarted, a
+// weak signal recovered), so a waiting queue is also retried every half minute.
+setInterval(() => { if (queued().length) flush(); }, 30000);

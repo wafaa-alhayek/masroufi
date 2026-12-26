@@ -35,7 +35,9 @@ export function tabbar(active) {
 
 export function banner() {
   const n = api.queued().length;
-  if (navigator.onLine && !n) return "";
+  // Only what is actually waiting. Offline with nothing waiting is not news:
+  // in the APK everything is saved on the phone either way.
+  if (!n) return "";
   const text = navigator.onLine ? "يُرسل ما سُجّل بدون اتصال…" : "بدون اتصال. كل ما يُسجَّل محفوظ ويُرسل لاحقًا.";
   return `<div class="banner">${ICON.offline}<div class="grow">${text}</div>${n ? `<div class="strong num">${n} بالانتظار</div>` : ""}</div>`;
 }
@@ -54,7 +56,7 @@ export function loading(tab) {
 
 export function failed(err, tab) {
   page(`<div class="empty">${ICON.warn}<div class="title">تعذّر التحميل</div>
-    <div class="meta">${navigator.onLine ? f.esc(err.message) : "لا يوجد اتصال، ولم تُحفظ نسخة من هذه الشاشة بعد."}</div>
+    <div class="meta">${err.status ? f.esc(err.message) : "تعذّر الوصول، ولم تُحفظ نسخة من هذه الشاشة بعد."}</div>
     <button class="btn-quiet" data-act="reload">إعادة المحاولة</button></div>`, tab);
 }
 
@@ -181,7 +183,7 @@ export function startApp(options) {
   window.addEventListener("offline", () => render());
   api.onQueueChange(() => {
     const b = root.querySelector(".banner");
-    if (b && !api.queued().length && navigator.onLine) b.remove();
+    if (b && !api.queued().length) b.remove();
   });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
   const theme = new URLSearchParams(location.search).get("theme")

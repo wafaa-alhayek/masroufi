@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ₪ as two interlocking strokes, inside the adaptive icon's 66dp safe zone.
+     The same mark as web/money/icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M36,71 V37 H61 V59 M72,37 V71 H47 V49"
+        android:strokeColor="#000000" android:strokeWidth="6.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

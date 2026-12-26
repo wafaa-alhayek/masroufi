@@ -223,6 +223,13 @@ the router). What works so far:
   today, and owed to that shop in «الدفتر». Money in (a transfer, a wage) is the
   other half of the same screen. Saved offline, it shows in the list as
   waiting, and «تراجع» takes it back out of the queue before it is sent.
+- **An expense from another app.** In the Android app, a link such as
+  `masroufi://add?amount=35.5&note=حليب&category=groceries&on=2031-03-05` opens
+  that screen filled in (in a browser, `/app/money/#/add?…` does the same).
+  House Hub uses it to hand over a shopping trip. The two apps share no data and
+  no login: the link carries one expense, every field in it is checked, and
+  nothing is recorded until the person saves it. Any app can open such a link,
+  which is why it can never save by itself.
 - **Kitchen** («مطبخي»): today's and the week's shopping lists with cost ranges and how old
   each price is; buying a line (amount, quantity, shop, how it was paid), «من
   المؤونة», and «غير متوفر» with substitutes; the week's plan, choosing dishes,
@@ -279,7 +286,7 @@ the money app's own setup are designed but not connected yet.
 
 | | |
 |---|---|
-| `GET`/`PATCH /api/kitchen/household` | Adults, children, and the child portion ratio. |
+| `GET`/`PATCH /api/kitchen/household` | Adults, children, the child portion ratio, and `mode` (household or alone). |
 | `GET /api/kitchen/dishes` · `/items` | The seeded dish library and grocery catalogue. |
 | `GET`/`PUT /api/kitchen/dishes/{id}/ingredients` | Read and correct a recipe's per-adult quantities. |
 | `PATCH /api/kitchen/items/{id}` | Correct an item's unit, shelf life or purchase step. |
@@ -333,7 +340,7 @@ stock — takes a client-generated `key` so a replayed queue cannot record it tw
 | | |
 |---|---|
 | `GET /api/budgets?on=…` | Each budget's current window, spent, left, days left, the straight-line mark for today, and `status`. |
-| `POST /api/budgets` | One per category: `amount`, `period` (`week`, `fortnight`, `month`, or `days` with a length), `starts_on`. Takes a `key`. |
+| `POST /api/budgets` | One per category and `scope` (`all`, `household`, `personal`): `amount`, `period` (`week`, `fortnight`, `month`, or `days` with a length), `starts_on`. Takes a `key`. |
 | `PATCH`/`DELETE /api/budgets/{id}` | Change the amount or period, or remove it. |
 
 A budget is a category, an amount and a period that repeats from the day the
@@ -377,7 +384,7 @@ entry with it. A bank row categorised `debt_repayment` is left out of
 same groceries twice.
 
 Balances are worked out from the entries on read, per currency, never stored.
-Negative means you owe them («عليكم»); positive, they owe you («إلكم»). A party
+Negative means you owe them («عليك»); positive, they owe you («إلك»). A party
 is `overdue` once the date promised on its latest borrow or lend has passed
 with money still outstanding.
 
@@ -407,6 +414,26 @@ sentences: the client words each kind from a fixed template.
 `/api/summary` also returns `months_available`, newest first, for the month
 switcher.
 
+### One user, the household and their own money
+
+| | |
+|---|---|
+| `PATCH /api/kitchen/household` with `mode` | The answer to «بتصرف على بيت ولا على حالك؟»: `household` or `alone`. `null` until asked. |
+| `personal` on a transaction | «إلي»: the user's own spending. Refused together with a `for_whom`. |
+| `scope=all\|household\|personal` | On `/summary`, `/transactions` and budgets. `/summary` also returns `by_scope`, both sides of the switch. |
+
+The app is always used by one person, even one who pays for a whole household.
+So it asks once whether they spend for a household or only for themselves.
+Someone on their own never sees anything about a household; `alone` also sets
+the kitchen to one adult.
+
+For a household, each expense is the household's (the default), the user's own
+(`personal`), or for someone in the family (`for_whom`, which is still household
+money). These stay in **one list**, not two, because both come out of the same
+wallet: two lists would never add up to what is in it. The month screen switches
+between «الكل», «البيت» and «إلي», and a budget can be set for any of the three,
+so groceries for the house and the user's own can each have a limit.
+
 ### Receipts
 
 | | |
@@ -433,11 +460,13 @@ amount breaks a transfer pair, since the two sides no longer match.
 **Imported rows are excluded, never deleted.** Duplicate detection counts the
 rows already held (two ₪3 fares on one day are two fares), so a deleted
 imported row would come straight back with the next import of the same
-statement. `excluded: true` («ما تحسبوها») keeps it out of every total while it
+statement. `excluded: true` («ما بتنحسب») keeps it out of every total while it
 still counts as held. Hand entries can be deleted, which is the undo.
 
 Older databases get the new columns at start-up (`add_missing_columns` in
-`app/db.py`), each with its model default.
+`app/db.py`), each with its model default. An index that has stopped being
+unique, like the budget's category, is rebuilt without the constraint
+(`relax_unique_indexes`).
 
 ## Importer
 

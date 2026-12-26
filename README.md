@@ -223,6 +223,13 @@ the router). What works so far:
   today, and owed to that shop in «الدفتر». Money in (a transfer, a wage) is the
   other half of the same screen. Saved offline, it shows in the list as
   waiting, and «تراجع» takes it back out of the queue before it is sent.
+- **An expense from another app.** In the Android app, a link such as
+  `masroufi://add?amount=35.5&note=حليب&category=groceries&on=2031-03-05` opens
+  that screen filled in (in a browser, `/app/money/#/add?…` does the same).
+  House Hub uses it to hand over a shopping trip. The two apps share no data and
+  no login: the link carries one expense, every field in it is checked, and
+  nothing is recorded until the person saves it. Any app can open such a link,
+  which is why it can never save by itself.
 - **Kitchen** («مطبخي»): today's and the week's shopping lists with cost ranges and how old
   each price is; buying a line (amount, quantity, shop, how it was paid), «من
   المؤونة», and «غير متوفر» with substitutes; the week's plan, choosing dishes,

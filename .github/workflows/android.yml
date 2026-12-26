@@ -73,7 +73,8 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
 
   # Opens the APK on an emulator: the backend must start inside it and the
-  # money screen must load. Keeps a screenshot and the log.
+  # money screen must load, and a link from another app must fill in a new
+  # expense. Keeps a screenshot and the log.
   smoke:
     needs: apk
     runs-on: ubuntu-latest
@@ -97,6 +98,8 @@ jobs:
             adb install -r apk/*.apk
             adb logcat -c && adb shell am start -n ps.masroufi/.MainActivity && for i in $(seq 1 90); do adb logcat -d | grep -q "Application startup complete" && break; sleep 2; done
             sleep 15 && adb exec-out screencap -p > screen.png && adb logcat -d > logcat.txt
+            adb shell "am start -W -a android.intent.action.VIEW -d 'masroufi://add?amount=35.5&note=hubtest&category=groceries'" && sleep 8 && adb exec-out screencap -p > link.png && adb shell uiautomator dump /sdcard/link.xml && adb pull /sdcard/link.xml link.xml && adb logcat -d > logcat.txt
+            grep -q "hubtest" link.xml && grep -q "35.5" link.xml
             grep -E "python|chromium" logcat.txt | tail -60
             grep -q "Application startup complete" logcat.txt && ! grep -q "Uncaught" logcat.txt
       - if: always()
@@ -105,4 +108,6 @@ jobs:
           name: smoke
           path: |
             screen.png
+            link.png
+            link.xml
             logcat.txt

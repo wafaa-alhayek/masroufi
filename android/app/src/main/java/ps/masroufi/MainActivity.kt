@@ -1,6 +1,7 @@
 package ps.masroufi
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -23,11 +24,37 @@ class MainActivity : AppCompatActivity() {
         .joinToString("") { "%02x".format(it) }
     private val cookie get() = "masroufi_local=$token"
 
+    private val home get() = "http://127.0.0.1:$port/app/money/"
+    private var web: WebView? = null
+    // An expense another app handed over before the screens were ready.
+    private var pending: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply { text = "…"; textSize = 32f; textAlignment = TextView.TEXT_ALIGNMENT_CENTER })
+        // Not when Android recreates the screen or reopens it from the recents
+        // list: both carry the old link, and it was already shown once.
+        val reopened = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !reopened) pending = handedOver(intent)
         Thread { startBackend() }.start()
         Thread { waitThenShow() }.start()
+    }
+
+    // singleTask: a link that arrives while the app is open comes here instead
+    // of starting a second screen, which would start a second backend.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val url = handedOver(intent) ?: return
+        val view = web
+        if (view == null) pending = url else view.loadUrl(url)
+    }
+
+    // masroufi://add?amount=…&note=… as the address of the new expense screen,
+    // which checks every field itself.
+    private fun handedOver(intent: Intent): String? {
+        val link = intent.data ?: return null
+        if (intent.action != Intent.ACTION_VIEW || link.scheme != "masroufi" || link.host != "add") return null
+        return "$home#/add?${link.encodedQuery.orEmpty()}"
     }
 
     private fun startBackend() {
@@ -58,10 +85,9 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun waitThenShow() {
-        val url = "http://127.0.0.1:$port/app/money/"
         while (true) {
             try {
-                val c = URL(url).openConnection() as HttpURLConnection
+                val c = URL(home).openConnection() as HttpURLConnection
                 c.connectTimeout = 500
                 c.setRequestProperty("Cookie", cookie)
                 if (c.responseCode in 200..399) break
@@ -74,7 +100,9 @@ class MainActivity : AppCompatActivity() {
             web.settings.javaScriptEnabled = true
             web.settings.domStorageEnabled = true
             web.webViewClient = WebViewClient()
-            web.loadUrl(url)
+            web.loadUrl(pending ?: home)
+            pending = null
+            this.web = web
             setContentView(web)
         }
     }

@@ -78,10 +78,6 @@ jobs:
   smoke:
     needs: apk
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        try: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -98,21 +94,25 @@ jobs:
           target: google_apis
           disable-animations: true
           # The runner runs each line in its own shell, so each step is one line.
+          # The first reading of the screen often finds the web page still
+          # empty, because Android only starts describing a page when asked. So
+          # it is read until the expense is there. Only the app's own log lines
+          # count as errors: other apps on the emulator write to the same log.
           script: |
             adb install -r apk/*.apk
-            adb logcat -c && adb shell am start -n ps.masroufi/.MainActivity && for i in $(seq 1 90); do adb logcat -d | grep -q "Application startup complete" && break; sleep 2; done
+            adb logcat -c && adb shell am start -n ps.masroufi/.MainActivity && for i in $(seq 1 90); do adb logcat -d | grep "Application startup complete" > started.txt && break; sleep 2; done
             sleep 15 && adb exec-out screencap -p > screen.png && adb logcat -d > logcat.txt
             adb shell "am start -W -a android.intent.action.VIEW -d 'masroufi://add?amount=35.5&note=hubtest&category=groceries'" && sleep 8 && adb exec-out screencap -p > link.png
-            for i in $(seq 1 15); do adb shell uiautomator dump /sdcard/link.xml >/dev/null && adb pull /sdcard/link.xml link.xml >/dev/null; echo "read $i of the screen, $(wc -c < link.xml) bytes"; grep -q "hubtest" link.xml && grep -q "35.5" link.xml && break; sleep 2; done
+            rm -f link.xml; for i in $(seq 1 15); do adb shell uiautomator dump /sdcard/link.xml >/dev/null && adb pull /sdcard/link.xml link.xml >/dev/null; echo "read $i of the screen, $(wc -c < link.xml) bytes"; grep -q "hubtest" link.xml && grep -q "35.5" link.xml && break; sleep 2; done
             ls -l screen.png link.png && adb logcat -d > logcat.txt
             grep -q "hubtest" link.xml && grep -q "35.5" link.xml || { cat link.xml; exit 1; }
             grep -E "python|chromium" logcat.txt | tail -60
-            echo "startup lines $(grep -c 'Application startup complete' logcat.txt), first log line $(sed -n 2p logcat.txt)"; grep -n "Uncaught" logcat.txt | sed 's/^/UNCAUGHT /'; true
-            grep -q "Application startup complete" logcat.txt && ! grep -q "Uncaught" logcat.txt
+            test -s started.txt || { echo "The backend never started."; exit 1; }
+            ! grep -E " (chromium|python\.std(out|err)|AndroidRuntime) *:" logcat.txt | grep "Uncaught"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-${{ matrix.try }}
+          name: smoke
           path: |
             screen.png
             link.png

@@ -121,3 +121,26 @@ window.addEventListener("online", () => flush());
 // The network can come back without an "online" event (a server restarted, a
 // weak signal recovered), so a waiting queue is also retried every half minute.
 setInterval(() => { if (queued().length) flush(); }, 30000);
+
+// A file, sent as a form. Never queued: a statement is chosen again easily,
+// and a queue of files would fill the phone's storage.
+export async function upload(path, file) {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  let res;
+  try {
+    res = await fetch(path, { method: "POST", body: form, headers: { Accept: "application/json" } });
+  } catch {
+    const err = new Error("unreachable");
+    err.status = 0;
+    throw err;
+  }
+  if (!res.ok) {
+    let detail = "";
+    try { detail = (await res.json()).detail; } catch {}
+    const err = new Error(typeof detail === "string" ? detail : `${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}

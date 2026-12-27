@@ -45,6 +45,9 @@ chaquopy {
             install("httpx==0.28.1")
             install("pydantic-settings==2.7.0")
             install("python-multipart==0.0.20")
+            install("openpyxl==3.1.5")
+            install("xlrd==2.0.2")
+            install("pypdf==7.4.2")
         }
     }
 }

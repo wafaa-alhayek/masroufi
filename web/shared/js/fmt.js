@@ -84,6 +84,14 @@ export function daysWord(n) {
 }
 
 // An exact amount for a record: ₪12.5, ₪1,240.
+// An Arabic count: «حركة واحدة»، «حركتان»، «3 حركات»، «11 حركة».
+export function count(n, one, two, few, many) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+
 export function exact(n) {
   const v = Math.abs(Number(n) || 0);
   return `₪${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;

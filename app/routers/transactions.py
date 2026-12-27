@@ -11,7 +11,8 @@ from app.classify import Classifier
 from app.config import settings
 from app.db import get_session
 from app.deps import get_classifier, get_cleaner
-from app.importers.csv_import import ImportError_, parse_csv
+from app.importers.csv_import import ImportError_
+from app.importers.statement import parse_statement
 from app.models import (
     CategorySource,
     Currency,
@@ -104,6 +105,8 @@ class ImportSummary(BaseModel):
     from_known_vendors: int = Field(
         description="Categorised from the vendor table with no model call at all."
     )
+    first_on: date | None = Field(default=None, description="The earliest day in the file.")
+    last_on: date | None = Field(default=None, description="The latest day in the file.")
     classifier_calls_saved: int = Field(
         description="Transactions served from the cache instead of a fresh classifier call."
     )
@@ -248,7 +251,7 @@ async def import_statement(
 
     batch = uuid.uuid4().hex[:12]
     try:
-        parsed = parse_csv(raw, batch=batch, default_currency=currency)
+        parsed = parse_statement(raw, batch=batch, default_currency=currency, filename=file.filename or "")
     except ImportError_ as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -270,6 +273,8 @@ async def import_statement(
             classifier_calls_saved=0,
             vendors_known=len(list(session.exec(select(Vendor)))),
             transfers_linked=0,
+            first_on=min(t.booked_on for t in parsed),
+            last_on=max(t.booked_on for t in parsed),
         )
 
     # Clean every note: redact, translate, tidy. Deduplicated, so a statement
@@ -365,6 +370,8 @@ async def import_statement(
         classifier_calls_saved=max(len(transactions) - fresh_calls, 0),
         vendors_known=len(list(session.exec(select(Vendor)))),
         transfers_linked=linked,
+        first_on=min(t.booked_on for t in parsed),
+        last_on=max(t.booked_on for t in parsed),
     )
 
 

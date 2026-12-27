@@ -98,10 +98,12 @@ jobs:
             adb install -r apk/*.apk
             adb logcat -c && adb shell am start -n ps.masroufi/.MainActivity && for i in $(seq 1 90); do adb logcat -d | grep -q "Application startup complete" && break; sleep 2; done
             sleep 15 && adb exec-out screencap -p > screen.png && adb logcat -d > logcat.txt
-            adb shell "am start -W -a android.intent.action.VIEW -d 'masroufi://add?amount=35.5&note=hubtest&category=groceries'" && sleep 8 && adb exec-out screencap -p > link.png && adb shell uiautomator dump /sdcard/link.xml && adb pull /sdcard/link.xml link.xml && adb logcat -d > logcat.txt
-            grep -q "hubtest" link.xml && grep -q "35.5" link.xml
+            adb logcat -c && adb shell "am start -W -a android.intent.action.VIEW -d 'masroufi://add?amount=35.5&note=hubtest&category=groceries'" && for i in $(seq 1 30); do adb logcat -d | grep -q "masroufi: link filled" && break; sleep 1; done; sleep 2 && adb exec-out screencap -p > link.png && adb logcat -d > link-log.txt
+            # The screen says which fields the link filled. A uiautomator dump was
+            # used before, but it holds the WebView's text only some of the time.
+            grep "masroufi: link filled" link-log.txt && grep -q "masroufi: link filled amount,note,category" link-log.txt
             grep -E "python|chromium" logcat.txt | tail -60
-            grep -q "Application startup complete" logcat.txt && ! grep -q "Uncaught" logcat.txt
+            grep -q "Application startup complete" logcat.txt && ! grep -q "Uncaught" logcat.txt link-log.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with:

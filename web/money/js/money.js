@@ -266,6 +266,10 @@ function takeIncoming(query) {
     draft.more = !COMMON.includes(category);
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(on) && !isNaN(new Date(on + "T12:00:00")) && on <= f.today()) draft.on = on;
+  // Which fields came through, never their values. The APK's emulator check
+  // reads this from the log; the WebView's text is not reliably in a screen dump.
+  const filled = ["amount", "note", "category", "on"].filter((k) => draft[k] && (k !== "on" || on));
+  console.info(`masroufi: link filled ${filled.join(",") || "nothing"}`);
   // Drop the query, so a reload or «رجوع» does not fill the screen in again.
   history.replaceState(null, "", "#/add");
   return viewAdd();

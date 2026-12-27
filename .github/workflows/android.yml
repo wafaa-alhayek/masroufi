@@ -78,6 +78,10 @@ jobs:
   smoke:
     needs: apk
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -98,14 +102,16 @@ jobs:
             adb install -r apk/*.apk
             adb logcat -c && adb shell am start -n ps.masroufi/.MainActivity && for i in $(seq 1 90); do adb logcat -d | grep -q "Application startup complete" && break; sleep 2; done
             sleep 15 && adb exec-out screencap -p > screen.png && adb logcat -d > logcat.txt
-            adb shell "am start -W -a android.intent.action.VIEW -d 'masroufi://add?amount=35.5&note=hubtest&category=groceries'" && sleep 8 && adb exec-out screencap -p > link.png && adb shell uiautomator dump /sdcard/link.xml && adb pull /sdcard/link.xml link.xml && adb logcat -d > logcat.txt
-            grep -q "hubtest" link.xml && grep -q "35.5" link.xml
+            adb shell "am start -W -a android.intent.action.VIEW -d 'masroufi://add?amount=35.5&note=hubtest&category=groceries'" && sleep 8 && adb exec-out screencap -p > link.png
+            for i in $(seq 1 15); do adb shell uiautomator dump /sdcard/link.xml >/dev/null && adb pull /sdcard/link.xml link.xml >/dev/null; echo "read $i of the screen, $(wc -c < link.xml) bytes"; grep -q "hubtest" link.xml && grep -q "35.5" link.xml && break; sleep 2; done
+            ls -l screen.png link.png && adb logcat -d > logcat.txt
+            grep -q "hubtest" link.xml && grep -q "35.5" link.xml || { cat link.xml; exit 1; }
             grep -E "python|chromium" logcat.txt | tail -60
             grep -q "Application startup complete" logcat.txt && ! grep -q "Uncaught" logcat.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke
+          name: smoke-${{ matrix.try }}
           path: |
             screen.png
             link.png

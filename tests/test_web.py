@@ -34,3 +34,30 @@ def test_the_old_address_still_leads_somewhere(client):
 def test_the_apps_do_not_shadow_the_api(client):
     assert client.get("/health").json()["status"] == "ok"
     assert client.get("/api/kitchen/dishes").status_code == 200
+
+
+@pytest.mark.parametrize("app", ["money", "kitchen"])
+def test_every_script_a_screen_needs_works_offline(client, app):
+    """A script missing from the service worker's list breaks the app offline."""
+    import re
+    from pathlib import Path
+
+    web = Path(__file__).parent.parent / "web"
+    files = re.findall(r'"([^"]+\.(?:js|css))"', (web / app / "sw.js").read_text().split("importScripts")[0])
+    for path in files:
+        assert client.get(f"/app/{app}/{path}").status_code == 200, path
+    listed = {(web / app / p).resolve() for p in files}
+    for script in (web / app / "js").glob("*.js"):
+        assert script.resolve() in listed, script.name
+
+
+def test_nothing_is_loaded_from_the_internet():
+    """The app has to work, and look right, with no connection at all."""
+    from pathlib import Path
+
+    web = Path(__file__).parent.parent / "web"
+    for path in [p for p in web.rglob("*") if p.suffix in {".css", ".html", ".js"} and "vendor" not in p.parts]:
+        text = path.read_text().replace("https://wa.me/", "")
+        assert "https://" not in text, path
+    for font in ("arabic-400", "latin-400", "arabic-700"):
+        assert (web / "shared" / "fonts" / f"ibm-plex-sans-arabic-{font}-normal.woff2").is_file()

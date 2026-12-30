@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the household's data. The rest of files/ is the app itself, unpacked,
+     and would push the backup over Android's 25 MB limit, which drops it all. -->
+<full-backup-content><include domain="file" path="masroufi.db" /></full-backup-content>

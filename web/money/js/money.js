@@ -9,82 +9,85 @@ import {
   root, ICON, banner, page, loading, placeToast, toast, sheet, closeSheet, chips, wireChips,
   remember, recall, render, setTabs, startApp, needsStart,
 } from "../../shared/js/ui.js";
+import { CAT, COMMON, SOURCES, NEXT, catName, cash, typed, home, loadHome, alone, whomOptions, whomBody, whomOf } from "./words.js";
+import { viewBudgets, budgetCard, budgetActs } from "./budgets.js";
+import { viewDebts, viewParty, debtActs } from "./debts.js";
+import { viewQuestions } from "./questions.js";
+import { dashboardHtml, dashboardActs } from "./dashboard.js";
+import { viewSettings, personSheet, settingsActs } from "./settings.js";
+import { viewReceipts, viewReceipt, receiptActs, onFill, markRecorded } from "./receipts.js";
+import { readMessage } from "./read.js";
 
 setTabs([
   ["home", "#/home", "الرئيسية", '<path d="M4 10.5L12 4l8 6.5V20h-5.5v-6h-5v6H4z"/>'],
   ["expenses", "#/expenses", "المصاريف", '<path d="M5 6h14M5 12h14M5 18h9"/>'],
   ["add", "#/add", "مصروف جديد"],
-  ["debts", "#/soon/debts", "الدفتر", '<path d="M6 3.5h10a2 2 0 0 1 2 2v15l-3-2-3 2-3-2-3 2v-15a2 2 0 0 1 2-2zM9 8.5h6M9 12.5h6"/>'],
+  ["debts", "#/debts", "الدفتر", '<path d="M6 3.5h10a2 2 0 0 1 2 2v15l-3-2-3 2-3-2-3 2v-15a2 2 0 0 1 2-2zM9 8.5h6M9 12.5h6"/>'],
   // Not a tab of this app: it opens «مطبخي».
   ["kitchen", "/app/kitchen/#/kitchen/today", "مطبخي", '<path d="M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM9 4v4M12 3v5M15 4v4"/>'],
 ]);
 
 // ------------------------------------------------------------------- home --
 
+const GEAR = '<svg viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h1M10 17h9"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
+
 async function viewHome() {
   loading("home");
-  const [h, m] = await Promise.all([
+  // The first two make the screen; the rest add to it when they answer.
+  const [h, m, qs, budgets, dash] = await Promise.all([
     api.get(`/api/home?week_start=${f.weekStart()}`),
     api.get(`/api/summary?month=${f.monthKey()}`),
+    api.get("/api/questions").catch(() => null),
+    api.get("/api/budgets").catch(() => []),
+    api.get("/api/dashboard").catch(() => null),
+    loadHome(),
   ]);
   const s = h.spend;
   const runway = h.runway[0];
   const atRisk = h.at_risk;
+  // The ones that need looking at first.
+  const RANK = { over: 0, fast: 1, fine: 2 };
+  const shown = [...budgets].sort((x, y) => RANK[x.status] - RANK[y.status]).slice(0, 2);
 
   const estimate = s.estimate != null
     ? `والمتوقّع لبقية قائمة الأسبوع ${f.money(s.estimate)}${s.estimate_missing ? `، دون ${s.estimate_missing} أصناف لا سعر لها` : ""}`
     : "لا توجد قائمة تسوّق لهذا الأسبوع بعد";
 
   page(`
-    <div class="pad stack gap-1 pt-4">
-      <div class="body muted">مصروف البقالة هذا الأسبوع</div>
-      <div class="inline gap-2" style="align-items:baseline"><div class="amount num" style="font-size:64px;line-height:72px">${Math.round(s.spent)}</div><div class="display muted" style="font-size:32px">₪</div></div>
-      <div class="meta">${estimate}</div>
-    </div>
-    <div class="pad pt-6"><div class="tiles">
+    <div class="pad inline between"><button class="grow" data-go="#/expenses" style="text-align:start"><div class="body muted">صُرف في ${f.monthName(f.monthKey())}</div></button>
+      <button class="icon-btn" data-go="#/settings" aria-label="الإعدادات">${GEAR}</button></div>
+    <button class="pad stack gap-1" data-go="#/expenses" style="text-align:start">
+      <div class="inline gap-2" style="align-items:baseline"><div class="amount num" style="font-size:64px;line-height:72px">${Math.round(m.total_out).toLocaleString("en-US")}</div><div class="display muted" style="font-size:32px">₪</div></div>
+      <div class="meta">${m.total_in ? `دخل ${f.exact(m.total_in)}` : "عرض المصاريف"}</div>
+    </button>
+    ${qs && qs.count ? `<div class="pad pt-4"><button class="card outline" data-go="#/questions" style="width:100%;text-align:start">
+      <div class="inline between"><div class="stack"><div class="label">${f.count(qs.count, "سؤال واحد", "سؤالان", "أسئلة", "سؤالًا")} بانتظار جواب</div>
+      <div class="meta">${qs.settles > qs.count ? `الأجوبة تكفي لـ${f.count(qs.settles, "حركة", "حركتين", "حركات", "حركة")}` : "أولها يحلّ أكثرها"}</div></div>${NEXT}</div></button></div>` : ""}
+    ${shown.length ? `<div class="pad pt-5 stack gap-2"><div class="inline between"><div class="meta strong">الميزانيات</div><button class="btn-quiet" data-go="#/budgets">${budgets.length > 2 ? `كلها، ${budgets.length}` : "تعديل"}</button></div>${shown.map(budgetCard).join("")}</div>`
+      : '<div class="pad pt-2"><button class="btn-quiet" data-go="#/budgets">تحديد ميزانية</button></div>'}
+    ${dashboardHtml(dash)}
+    <div class="pad pt-6 stack gap-2"><div class="meta strong">المطبخ</div>
+      <button class="card" data-go="/app/kitchen/#/kitchen/today" style="width:100%;text-align:start"><div class="inline between"><div class="stack"><div class="label">بقالة هذا الأسبوع <span class="num">${f.money(s.spent)}</span></div><div class="meta">${estimate}</div></div>${NEXT}</div></button>
+      <div class="tiles">
       <button class="tile" data-go="/app/kitchen/#/kitchen/pantry" style="text-align:start">
         <div class="meta">المؤونة تكفي</div>
-        <div class="heading num">${runway ? f.daysWord(runway.weeks_left * 7) : "—"}</div>
+        <div class="title num">${runway ? f.daysWord(runway.weeks_left * 7) : "—"}</div>
         <div class="meta">${runway ? `ينفد ${f.esc(runway.name_ar)} أولًا` : "تحتاج خطة أسبوع لحسابها"}</div>
       </button>
       <button class="tile" data-go="/app/kitchen/#/kitchen/pantry" style="text-align:start">
         <div class="meta">يُستعمل قريبًا</div>
-        <div class="heading num${atRisk.length ? " attn" : ""}">${atRisk.length ? `${atRisk.length} أصناف` : "لا شيء"}</div>
+        <div class="title num${atRisk.length ? " attn" : ""}">${atRisk.length ? f.count(atRisk.length, "صنف", "صنفان", "أصناف", "صنفًا") : "لا شيء"}</div>
         <div class="meta">${atRisk.slice(0, 3).map((a) => f.esc(a.name_ar)).join("، ") || "كل ما في المؤونة بخير"}</div>
-      </button>
-    </div></div>
-    <div class="pad pt-2">
-      <button class="card" data-go="#/expenses" style="width:100%;text-align:start">
-        <div class="inline between"><div class="stack"><div class="meta">صُرف هذا الشهر</div><div class="heading num">${f.exact(m.total_out)}</div>
-        <div class="meta">${m.needs_review ? `<span class="attn">${m.needs_review} ${m.needs_review === 1 ? "مصروف يحتاج" : "مصاريف تحتاج"} تصنيفًا</span>` : "كل المصاريف مصنّفة"}</div></div>${ICON.back.replace("M9 6l6 6-6 6", "M15 6l-6 6 6 6").replace("<svg", '<svg class="ic lg"')}</div>
-      </button>
-    </div>
-    <div class="pad pt-2">
-      <button class="card outline" data-go="/app/kitchen/#/kitchen/today" style="width:100%;text-align:start">
-        <div class="inline between"><div class="stack"><div class="label" style="font-size:16px">قائمة اليوم</div><div class="meta">ما يُشترى اليوم، وكم يكلّف تقريبًا</div></div>${ICON.back.replace("M9 6l6 6-6 6", "M15 6l-6 6 6 6").replace("<svg", '<svg class="ic lg"')}</div>
-      </button>
-    </div>`, "home");
+      </button></div></div>`, "home");
 }
 
-// ---------------------------------------------------------------- kitchen --
 // --------------------------------------------------------------- expenses --
-
-// The backend's categories, in the words a household uses.
-const CAT = {
-  groceries: "طعام وبقالة", water: "مياه", cooking_gas: "غاز الطبخ", power_fuel: "كهرباء ووقود",
-  transport: "مواصلات", housing: "سكن", health: "صحة ودواء", communication: "اتصالات وإنترنت",
-  education: "تعليم", clothing: "ملابس", debt_repayment: "سداد دين", transfer_in: "دخل وحوالات",
-  transfer_out: "حوالة لشخص", charity: "صدقة وزكاة", cash_withdrawal: "سحب نقدي",
-  fees: "رسوم وعمولات", other: "أخرى",
-};
-// Shown first when recording: what a Gaza household pays for most days.
-const COMMON = ["groceries", "water", "cooking_gas", "power_fuel", "transport", "health", "communication"];
-const SOURCES = [["cash", "نقدًا"], ["jawwalpay", "جوال باي"], ["palpay", "بال باي"], ["bop", "بنك فلسطين"]];
-const catName = (t) => (t.category === "other" && t.category_label) ? t.category_label : (CAT[t.category] || "");
 
 let month = f.monthKey();
 let txns = [];
 let onlyReview = false;
+let scope = "all"; // «الكل | البيت | لي»
+let bySource = {}; // source id -> slug
 
 // What was recorded offline and not sent yet, shown in the list as waiting.
 function waiting() {
@@ -95,10 +98,15 @@ function waiting() {
 
 async function viewExpenses() {
   loading("expenses");
-  const [list, sum] = await Promise.all([
-    api.get(`/api/transactions?month=${month}&limit=1000`),
-    api.get(`/api/summary?month=${month}`),
+  await loadHome();
+  const split = !alone();
+  if (!split) scope = "all";
+  const [list, sum, sources] = await Promise.all([
+    api.get(`/api/transactions?month=${month}&limit=1000&scope=${scope}`),
+    api.get(`/api/summary?month=${month}&scope=${scope}`),
+    api.get("/api/sources").catch(() => []),
   ]);
+  bySource = Object.fromEntries(sources.map((x) => [x.id, x.slug]));
   txns = list;
   const thisMonth = month === f.monthKey();
   const rows = [...waiting(), ...list].filter((t) => !onlyReview || t.needs_review);
@@ -107,7 +115,11 @@ async function viewExpenses() {
   const top = cats.length ? cats[0][1] : 0;
   const breakdown = cats.length ? `<div class="pad pt-5 stack gap-3">${cats.map(([k, v]) => `
       <div class="stack gap-1"><div class="inline between"><div class="body">${f.esc(CAT[k] || k)}</div><div class="label num">${f.exact(v)}</div></div>
-      <div class="meter"><i style="width:${Math.max(4, Math.round((v / top) * 100))}%"></i></div></div>`).join("")}</div>` : "";
+      <div class="meter"><i style="width:${Math.max(4, Math.round((v / top) * 100))}%"></i></div></div>`).join("")}
+      ${Object.keys(sum.by_person).length ? `<div class="meta">${Object.entries(sum.by_person).slice(0, 4).map(([k, v]) => `لـ${f.esc(k)} ${f.exact(v)}`).join(" · ")}</div>` : ""}</div>` : "";
+  const switcher = split && (sum.by_scope.personal || scope !== "all")
+    ? `<div class="pad pt-4"><div class="seg" role="tablist">${[["all", "الكل"], ["household", `البيت ${f.money(sum.by_scope.household)}`], ["personal", `لي ${f.money(sum.by_scope.personal)}`]].map(([k, l]) =>
+        `<div role="tab" data-act="scope" data-scope="${k}"${k === scope ? ' class="on" aria-selected="true"' : ""}>${l}</div>`).join("")}</div></div>` : "";
 
   const extra = [
     sum.total_in ? `دخل ${f.exact(sum.total_in)}` : "",
@@ -131,10 +143,13 @@ async function viewExpenses() {
       ? '<span class="attn">بالانتظار، يُرسل عند الاتصال</span>'
       : [
           t.needs_review ? '<span class="attn">يحتاج تصنيفًا</span>' : f.esc(catName(t)),
-          t.for_whom ? `لـ${f.esc(t.for_whom)}` : "",
+          t.is_internal_transfer ? "بين حساباتك، لا يُحسب" : "",
+          bySource[t.source_id] === "credit" ? "على الدفتر" : "",
+          t.personal && split ? "لي" : t.for_whom ? `لـ${f.esc(t.for_whom)}` : "",
+          f.esc(t.details || ""),
           t.excluded ? "لا يُحسب" : "",
         ].filter(Boolean).join(" · ");
-    const amount = `<div class="row-end wide num${t.amount > 0 ? " pos" : ""}${t.excluded ? " struck" : ""}">${t.amount > 0 ? "+" : ""}${f.exact(t.amount)}</div>`;
+    const amount = `<div class="row-end wide num${t.amount > 0 ? " pos" : ""}${t.excluded ? " struck" : ""}">${t.amount > 0 ? "+" : ""}${cash(t.amount, t.currency)}</div>`;
     return `<button class="row"${t.waiting ? "" : ` data-act="txn" data-txn="${t.id}"`} style="width:100%">
       <div class="row-main" style="text-align:start"><div class="row-title${t.excluded ? " struck" : ""}">${f.esc(t.note)}</div><div class="row-meta">${meta}</div></div>${amount}</button>`;
   };
@@ -160,13 +175,14 @@ async function viewExpenses() {
       ${extra ? `<div class="meta">${extra}</div>` : ""}
       <div><button class="btn-quiet" data-go="#/import">استيراد كشف حساب</button></div>
     </div>
-    ${review}${onlyReview ? "" : breakdown}${listHtml}`, "expenses");
+    ${switcher}${review}${onlyReview ? "" : breakdown}${listHtml}`, "expenses");
 }
 
 // One expense: put it in the right category, fix it, or take it out.
 function txnSheet(t) {
   let amount = String(Math.abs(t.amount));
   let note = t.note;
+  const d = { whom: whomOf(t), details: t.details || "", on: t.booked_on, label: t.category_label || "" };
   sheet(`
     <div class="pad pt-4 stack gap-1"><div class="title">${f.esc(t.note)}</div>
       <div class="meta">${f.dayLabel(t.booked_on)} · ${t.amount > 0 ? "دخل" : "مصروف"} ${f.exact(t.amount)}${t.excluded ? " · لا يُحسب" : ""}</div></div>
@@ -179,6 +195,13 @@ function txnSheet(t) {
       <div class="field"><input id="t-amount" inputmode="decimal" value="${amount}"><span class="muted">₪</span></div>
       <label class="field-label" for="t-note">الوصف</label>
       <div class="field"><input id="t-note" value="${f.esc(note)}"></div>
+      ${t.category === "other" && !t.needs_review ? `<label class="field-label" for="t-label">اسم هذا البند <span class="meta">بدل «أخرى»</span></label>
+      <div class="field"><input id="t-label" maxlength="40" value="${f.esc(d.label)}" placeholder="مثلًا: تصليح جوال"></div>` : ""}
+      ${t.amount < 0 && !alone() ? `<div class="field-label">لمن؟</div>${chips("whom", whomOptions(d.whom).filter(([k]) => k !== "__new"), d.whom)}` : ""}
+      <label class="field-label" for="t-details">تفاصيل <span class="meta">اختياري</span></label>
+      <div class="field"><input id="t-details" maxlength="200" value="${f.esc(d.details)}"></div>
+      <label class="field-label" for="t-on">اليوم</label>
+      <div class="field"><input id="t-on" type="date" max="${f.today()}" value="${d.on}"></div>
     </div>
     <div class="actions pt-5">
       <button class="btn btn-secondary" data-act="t-save">حفظ التعديل</button>
@@ -193,13 +216,20 @@ function txnSheet(t) {
         render();
       } catch (err) { toast(err.message); }
     });
-    el.querySelector("#t-amount").addEventListener("input", (e) => { amount = e.target.value.replace(/[^\d.]/g, ""); });
+    el.querySelector("#t-amount").addEventListener("input", (e) => { amount = typed(e.target.value); });
+    wireChips(el, "whom", (v) => { d.whom = v; });
+    el.querySelector("#t-label")?.addEventListener("input", (e) => { d.label = e.target.value; });
+    el.querySelector("#t-details").addEventListener("input", (e) => { d.details = e.target.value; });
+    el.querySelector("#t-on").addEventListener("change", (e) => { if (e.target.value) d.on = e.target.value; });
     el.querySelector("#t-note").addEventListener("input", (e) => { note = e.target.value; });
     el.querySelector('[data-act="t-save"]').addEventListener("click", async () => {
       const v = Number(amount);
       if (!(v > 0) || !note.trim()) return toast("المبلغ والوصف مطلوبان");
       try {
-        await api.send("PATCH", `/api/transactions/${t.id}`, { amount: t.amount < 0 ? -v : v, note: note.trim() });
+        await api.send("PATCH", `/api/transactions/${t.id}`, {
+          amount: t.amount < 0 ? -v : v, note: note.trim(), booked_on: d.on, details: d.details.trim(),
+          ...(t.amount < 0 ? whomBody(d.whom) : {}), ...(t.category === "other" ? { category_label: d.label.trim() } : {}),
+        });
         closeSheet(); toast("حُفظ التعديل"); render();
       } catch (err) { toast(err.message); }
     });
@@ -219,11 +249,14 @@ async function removeTxn(t) {
     }
     try {
       await api.send("DELETE", `/api/transactions/${t.id}`);
-      toast(`حُذف «${t.note}»`, async () => {
+      // Put back as it was; a purchase on the tab would need its shop too, so
+      // that one is entered again by hand.
+      const slug = bySource[t.source_id];
+      toast(slug === "credit" ? `حُذف «${t.note}»، ومن الدفتر أيضًا` : `حُذف «${t.note}»`, slug === "credit" ? null : async () => {
         await api.send("POST", "/api/transactions", {
           key: api.newKey(), booked_on: t.booked_on, amount: t.amount, note: t.note,
           category: t.category || null, category_label: t.category_label || "", for_whom: t.for_whom || "",
-          details: t.details || "",
+          details: t.details || "", personal: t.personal, currency: t.currency, source: slug || "manual",
         });
         render();
       });
@@ -245,7 +278,8 @@ const draft = {};
 function resetDraft() {
   Object.assign(draft, {
     kind: "out", amount: "", note: "", category: "", more: false,
-    source: recall("source", "cash"), party: "", on: f.today(), incoming: false,
+    source: recall("source", "cash"), party: "", on: f.today(), incoming: "",
+    whom: "", details: "", label: "", open: false, receipt: 0, foreign: "",
   });
 }
 resetDraft();
@@ -260,7 +294,7 @@ function takeIncoming(query) {
   const category = q.get("category") || "";
   const on = q.get("on") || "";
   resetDraft();
-  draft.incoming = true;
+  draft.incoming = "app";
   if (/^\d{1,7}(\.\d{1,2})?$/.test(amount) && Number(amount) > 0) draft.amount = amount;
   draft.note = (q.get("note") || "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (Object.keys(CAT).includes(category) && category !== "transfer_in") {
@@ -272,9 +306,37 @@ function takeIncoming(query) {
   history.replaceState(null, "", "#/add");
   return viewAdd();
 }
+// Filled in from a receipt or a wallet message, to be checked and saved.
+function fillFrom(m) {
+  resetDraft();
+  Object.assign(draft, { incoming: m.from, kind: m.kind, note: m.note || "", on: m.on || f.today(), category: m.category || "", receipt: m.receipt || 0 });
+  if (m.currency === "ILS") draft.amount = m.amount;
+  else draft.foreign = cash(m.amount, m.currency); // totals are in shekels, so it is typed in shekels
+  if (m.source) draft.source = m.source;
+  location.hash === "#/add" ? drawAdd() : (location.hash = "#/add");
+}
+onFill(fillFrom);
+
+function messageSheet() {
+  let text = "";
+  sheet(`<div class="stack gap-2 pad pt-4"><label class="field-label" for="m-text">رسالة المحفظة أو البنك</label>
+    <div class="field" style="height:120px;padding-top:12px;padding-bottom:12px"><textarea id="m-text" placeholder="لصق الرسالة هنا"></textarea></div>
+    <div class="meta">تُقرأ على الهاتف، وتُعبّأ منها الشاشة للمراجعة قبل الحفظ.</div></div>
+    <div class="actions pt-5"><button class="btn btn-secondary" data-read>تعبئة من الرسالة</button></div>`, (el) => {
+    el.querySelector("#m-text").addEventListener("input", (e) => { text = e.target.value; });
+    el.querySelector("[data-read]").addEventListener("click", () => {
+      const m = readMessage(text);
+      if (!m) return toast("لا مبلغ واضحًا في هذه الرسالة");
+      closeSheet();
+      fillFrom({ ...m, from: "message" });
+    });
+  });
+}
+
 let parties = null;
 
 async function viewAdd() {
+  loadHome().then(() => { if (location.hash === "#/add" && !root.querySelector(".scrim") && !root.contains(document.activeElement)) drawAdd(); });
   if (parties === null) {
     parties = [];
     api.get("/api/debts").then((d) => { parties = d.parties.filter((p) => p.kind === "shop").map((p) => p.name); if (location.hash === "#/add") drawAdd(); }).catch(() => {});
@@ -297,7 +359,8 @@ function drawAdd() {
   root.innerHTML = `${banner()}
     <div class="header"><button class="icon-btn" data-act="add-close" aria-label="إغلاق">${ICON.close}</button><div class="title">${out ? "مصروف جديد" : "دخل جديد"}</div><div style="width:44px"></div></div>
     <div class="scroll">
-      ${d.incoming ? '<div class="hint pad pt-2">معبّأ من تطبيق آخر. راجعه ثم سجّله.</div>' : ""}
+      ${d.incoming ? `<div class="hint pad pt-2">معبّأ من ${{ app: "تطبيق آخر", receipt: "الفاتورة", message: "الرسالة" }[d.incoming]}. راجعه ثم سجّله.${d.foreign ? ` <span class="attn">المبلغ ${d.foreign}، ويُكتب هنا بالشيكل.</span>` : ""}</div>`
+        : `<div class="pad pt-2 inline gap-2"><button class="chip small" data-go="#/receipts">تصوير فاتورة</button><button class="chip small" data-act="message">لصق رسالة محفظة</button></div>`}
       <div class="pad pt-2"><div class="seg" role="tablist">
         <div role="tab" data-kind="out"${out ? ' class="on" aria-selected="true"' : ""}>مصروف</div>
         <div role="tab" data-kind="in"${out ? "" : ' class="on" aria-selected="true"'}>دخل</div></div></div>
@@ -313,6 +376,7 @@ function drawAdd() {
       ${out ? `<div class="stack gap-2 pad pt-5">
         <div class="field-label">التصنيف <span class="meta">اختياري</span></div>
         ${chips("cat", [...cats.map((k) => [k, CAT[k]]), ...(d.more ? [] : [["__more", "المزيد…"]])], d.category)}
+        ${d.category === "other" ? `<div class="field"><input id="a-label" maxlength="40" autocomplete="off" value="${f.esc(d.label)}" placeholder="اسمه، مثلًا: تصليح جوال"></div>` : ""}
       </div>` : ""}
       <div class="stack gap-2 pad pt-5">
         <div class="field-label">${out ? "الدفع" : "وصل إلى"}</div>
@@ -325,6 +389,10 @@ function drawAdd() {
         <div class="inline gap-2">${chips("on", [...dateChips, ["__pick", otherDay ? f.dayLabel(d.on) : "يوم آخر"]], otherDay ? "__pick" : d.on)}
           <input type="date" id="a-date" max="${f.today()}" value="${d.on}" style="position:absolute;opacity:0;pointer-events:none;width:1px" tabindex="-1"></div>
       </div>
+      ${!d.open ? `<div class="pad pt-4"><button class="btn-quiet" data-act="add-more">${out && !alone() ? "لمن؟ وتفاصيل" : "تفاصيل"}</button></div>` : `
+      ${out && !alone() ? `<div class="stack gap-2 pad pt-5"><div class="field-label">لمن؟</div>${chips("whom", whomOptions(d.whom), d.whom)}</div>` : ""}
+      <div class="stack gap-2 pad pt-5"><label class="field-label" for="a-details">تفاصيل <span class="meta">اختياري</span></label>
+        <div class="field"><input id="a-details" maxlength="200" autocomplete="off" value="${f.esc(d.details)}" placeholder="مثلًا: للجامعة"></div></div>`}
     </div>
     <div class="actions"><button class="btn btn-primary${ok ? "" : " disabled"}" data-act="add-save">${ok ? `تسجيل ${f.exact(d.amount)}` : why}</button></div>`;
   placeToast(t);
@@ -336,11 +404,14 @@ function drawAdd() {
     btn.classList.toggle("disabled", !good);
     btn.textContent = good ? `تسجيل ${f.exact(d.amount)}` : !(Number(d.amount) > 0) ? "ناقص المبلغ" : !d.note.trim() ? "ناقص الوصف" : "ناقص صاحب الدفتر";
   };
-  amountEl.addEventListener("input", (e) => { d.amount = e.target.value.replace(/[^\d.]/g, ""); refresh(); });
+  amountEl.addEventListener("input", (e) => { d.amount = typed(e.target.value); refresh(); });
   root.querySelector("#a-note").addEventListener("input", (e) => { d.note = e.target.value; refresh(); });
   root.querySelector("#a-party")?.addEventListener("input", (e) => { d.party = e.target.value; refresh(); });
   wireChips(root, "cat", (v) => { if (v === "__more") d.more = true; else d.category = d.category === v ? "" : v; drawAdd(); });
   wireChips(root, "src", (v) => { d.source = v; drawAdd(); });
+  wireChips(root, "whom", (v) => { if (v === "__new") return personSheet(null, (name) => { d.whom = name; drawAdd(); }); d.whom = v; });
+  root.querySelector("#a-details")?.addEventListener("input", (e) => { d.details = e.target.value; });
+  root.querySelector("#a-label")?.addEventListener("input", (e) => { d.label = e.target.value; });
   wireChips(root, "on", (v) => {
     if (v === "__pick") { const el = root.querySelector("#a-date"); el.showPicker ? el.showPicker() : el.click(); }
     else d.on = v;
@@ -360,7 +431,9 @@ async function saveAdd(btn) {
   const key = api.newKey();
   const body = {
     key, booked_on: d.on, amount: out ? -v : v, note: d.note.trim(), source: d.source,
-    category: out ? (d.category || null) : "transfer_in",
+    category: out ? (d.category || null) : "transfer_in", details: d.details.trim(),
+    ...(out && !alone() ? whomBody(d.whom) : {}),
+    ...(out && d.category === "other" && d.label.trim() ? { category_label: d.label.trim() } : {}),
   };
   if (d.source === "credit") body.party_name = d.party.trim();
   btn.classList.add("disabled");
@@ -368,8 +441,9 @@ async function saveAdd(btn) {
     const res = await api.send("POST", "/api/transactions", body);
     remember("source", d.source === "credit" ? "cash" : d.source);
     // A handed-over expense is named after one trip's items, not a place to reuse.
-    if (out && !d.incoming) remember("shops", [d.note.trim(), ...recall("shops", []).filter((s) => s !== d.note.trim())].slice(0, 6));
+    if (out && d.incoming !== "app") remember("shops", [d.note.trim(), ...recall("shops", []).filter((s) => s !== d.note.trim())].slice(0, 6));
     const what = `${f.exact(v)} «${d.note.trim()}»`;
+    markRecorded(d.receipt);
     resetDraft();
     month = f.monthKey(body.booked_on);
     onlyReview = false;
@@ -388,8 +462,8 @@ async function saveAdd(btn) {
 }
 
 // ------------------------------------------------------------------ import --
-// A statement from the bank (PDF or Excel), or any CSV. Wallets give
-// screenshots instead; reading those comes with the on-phone OCR.
+// A statement from the bank (PDF or Excel), or any CSV. Wallets mostly give
+// one screenshot or message per payment; those are read from «مصروف جديد».
 
 const IMPORT_FROM = [["bop", "بنك فلسطين"], ["jawwalpay", "جوال باي"], ["palpay", "بال باي"]];
 const imp = { source: recall("import-source", "bop"), file: null, busy: false, result: null, error: "" };
@@ -398,7 +472,7 @@ function importError(err) {
   const d = err.message || "";
   if (err.status === 0) return "تعذّر الوصول. حاول مرة أخرى بعد قليل.";
   if (err.status === 413) return "الملف أكبر من 5 ميغابايت. صدّر فترة أقصر، شهرًا مثلًا.";
-  if (d.includes("picture")) return "هذه صورة، وقراءة لقطات الشاشة لم تُضَف بعد. اختر ملف PDF أو Excel.";
+  if (d.includes("picture")) return "هذه صورة. الفاتورة ولقطة الدفعة الواحدة تُقرآن من «تصوير فاتورة»؛ وهنا ملف PDF أو Excel.";
   if (d.includes("password")) return "ملف الـPDF مقفل بكلمة سر. صدّر الكشف بصيغة Excel، أو احفظ الـPDF دون كلمة سر.";
   if (d.includes("scan")) return "هذا الـPDF صورة ممسوحة لا نص فيها. صدّر الكشف بصيغة Excel إن أمكن.";
   return "لم تُقرأ أي حركات من هذا الملف. هل هو كشف حساب؟ صيغة Excel تُقرأ بأدق ما يمكن.";
@@ -441,7 +515,7 @@ function viewImport() {
       <div class="stack gap-2 pad pt-4">
         <div class="field-label">من أين الكشف؟</div>
         ${chips("imp-src", IMPORT_FROM, imp.source)}
-        ${wallet ? '<div class="meta">تعطي المحفظة لقطات شاشة في الغالب، وقراءتها تأتي قريبًا. إن كان لديك منها ملف PDF أو Excel فاختره هنا.</div>' : ""}
+        ${wallet ? '<div class="meta">إن أعطت المحفظة ملف PDF أو Excel فمكانه هنا. أما رسالة الدفع أو لقطتها فمن «مصروف جديد».</div>' : ""}
       </div>
       <div class="stack gap-2 pad pt-5">
         <div class="field-label">الملف</div>
@@ -486,29 +560,21 @@ function leaveImport(review) {
   location.hash = "#/expenses";
 }
 
-// ------------------------------------------------------------------- soon --
-
-function viewSoon(name) {
-  const T = { expenses: "المصاريف", debts: "الدفتر", add: "مصروف جديد" };
-  page(`<div class="empty" style="padding-top:80px">
-      <div class="title">${T[name] || "قريبًا"}</div>
-      <div class="meta">هذه الشاشة مصمّمة ولم تُربط بعد. المطبخ والمؤونة يعملان الآن في مطبخي.</div>
-      <button class="btn-quiet" data-go="/app/kitchen/#/kitchen/today">فتح مطبخي</button>
-    </div>`, name === "add" ? "" : name);
-}
-
 // ----------------------------------------------------------------- router --
 
 let startChecked = false;
 
 startApp({
   home: "#/home",
-  routes: { "#/home": viewHome, "#/expenses": viewExpenses, "#/add": viewAdd, "#/import": viewImport },
+  routes: { "#/home": viewHome, "#/expenses": viewExpenses, "#/add": viewAdd, "#/import": viewImport,
+    "#/budgets": viewBudgets, "#/debts": viewDebts, "#/questions": viewQuestions, "#/receipts": viewReceipts, "#/settings": viewSettings },
   fallback: (route) => {
     if (route.startsWith("#/add?")) return () => takeIncoming(route.slice(6));
-    return route.startsWith("#/soon/") ? () => viewSoon(route.slice(7)) : null;
+    const one = route.match(/^#\/(debts|receipts)\/(\d+)$/);
+    if (one) return () => (one[1] === "debts" ? viewParty : viewReceipt)(one[2]);
+    return route === "#/soon/debts" ? viewDebts : null; // an address from an older version
   },
-  tabFor: (route) => (route === "#/expenses" ? "expenses" : route.startsWith("#/soon/") ? route.slice(7) : "home"),
+  tabFor: (route) => (route === "#/expenses" ? "expenses" : route.startsWith("#/debts") ? "debts" : "home"),
   // Setup (who eats at home, the parcel, the week's meals) lives in «مطبخي».
   // A household that has not done it is sent there first, once.
   // An expense arriving from another app is not sent there: it would be lost.
@@ -522,6 +588,10 @@ startApp({
     return false;
   },
   acts: {
+    ...budgetActs, ...debtActs, ...dashboardActs, ...settingsActs, ...receiptActs,
+    scope: (a) => { scope = a.dataset.scope; render(); },
+    message: () => messageSheet(),
+    "add-more": () => { draft.open = true; drawAdd(); },
     month: (a) => { month = f.shiftMonth(month, Number(a.dataset.d)); if (month > f.monthKey()) month = f.monthKey(); onlyReview = false; render(); },
     "only-review": () => { onlyReview = !onlyReview; render(); },
     txn: (a) => { const t = txns.find((x) => x.id === Number(a.dataset.txn)); if (t) txnSheet(t); },

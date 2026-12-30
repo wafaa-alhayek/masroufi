@@ -29,7 +29,24 @@ export function onQueueChange(fn) {
   listeners.add(fn);
 }
 
+// Which screen is asking. A read answered after the person has moved on never
+// comes back, so a slow screen cannot draw itself over the one now open.
+let screen = 0;
+export function newScreen() { screen += 1; }
+
 export async function get(path) {
+  const asked = screen;
+  const gone = () => asked !== screen;
+  try {
+    const out = await read(path);
+    return gone() ? new Promise(() => {}) : out;
+  } catch (err) {
+    if (gone()) return new Promise(() => {});
+    throw err;
+  }
+}
+
+async function read(path) {
   const res = await fetch(path, { headers: { Accept: "application/json" } });
   if (!res.ok) {
     const err = new Error(`${res.status} ${path}`);

@@ -1,0 +1,68 @@
+/* For the old WebViews many phones here never update (Chrome 80 to 107). They
+   drop what they do not know without a word: `gap` between flex items (84),
+   padding-inline, padding-block and inset (87), dvh (108). The same values,
+   said the older way. Newer browsers read them too, and nothing changes.
+   Loaded last. A new rule elsewhere that uses one of those needs a line here. */
+
+/* The height of the screen: without it the button at the bottom is off it. */
+body { min-height: 100vh; min-height: 100dvh; }
+.screen { height: 100vh; height: 100dvh; }
+.sheet { max-height: 92vh; max-height: 92dvh; }
+
+.pad { padding-left: var(--spacing-5); padding-right: var(--spacing-5); }
+.chip, .field { padding-left: 16px; padding-right: 16px; }
+.chip.small, .toast b { padding-left: 12px; padding-right: 12px; }
+.row { padding-top: 14px; padding-bottom: 14px; }
+.day { padding-top: 12px; padding-bottom: 12px; }
+.qty-row { padding-top: 8px; padding-bottom: 8px; }
+.scrim { top: 0; right: 0; bottom: 0; left: 0; }
+.toast { left: 16px; right: 16px; }
+.meter.marked > b { top: 0; bottom: 0; }
+/* A <button> that is a flex column shrinks its lines unless told not to. */
+button.card, button.tile { align-items: stretch; }
+
+/* `no-gap` is set by shared/js/ui.js after measuring: @supports cannot tell. */
+.no-gap .stack.gap-1 > * + * { margin-top: 4px; }
+.no-gap .inline.gap-1 > * + * { margin-inline-start: 4px; }
+.no-gap .stack.gap-2 > * + * { margin-top: 8px; }
+.no-gap .inline.gap-2 > * + * { margin-inline-start: 8px; }
+.no-gap .stack.gap-3 > * + * { margin-top: 12px; }
+.no-gap .inline.gap-3 > * + * { margin-inline-start: 12px; }
+.no-gap .stack.gap-4 > * + * { margin-top: 16px; }
+.no-gap .inline.gap-4 > * + * { margin-inline-start: 16px; }
+.no-gap .stack.gap-5 > * + * { margin-top: 20px; }
+.no-gap .inline.gap-5 > * + * { margin-inline-start: 20px; }
+.no-gap .stack.gap-6 > * + * { margin-top: 24px; }
+.no-gap .inline.gap-6 > * + * { margin-inline-start: 24px; }
+.no-gap .row-main > * + * { margin-top: 2px; }
+.no-gap .choices > * + * { margin-top: 8px; }
+.no-gap .actions > * + * { margin-top: 6px; }
+.no-gap .card > * + * { margin-top: 8px; }
+.no-gap .tile > * + * { margin-top: 2px; }
+.no-gap .empty > * + * { margin-top: 8px; }
+.no-gap .tab > * + * { margin-top: 2px; }
+.no-gap .day-name > * + * { margin-top: 2px; }
+.no-gap .meals > * + * { margin-top: 6px; }
+.no-gap .header > * + * { margin-inline-start: 12px; }
+.no-gap .row > * + * { margin-inline-start: 12px; }
+.no-gap .choices .pair > * + * { margin-inline-start: 8px; }
+.no-gap .btn > * + * { margin-inline-start: 8px; }
+.no-gap .field > * + * { margin-inline-start: 8px; }
+.no-gap .stepper > * + * { margin-inline-start: 8px; }
+.no-gap .tiles > * + * { margin-inline-start: 8px; }
+.no-gap .life > * + * { margin-inline-start: 8px; }
+.no-gap .banner > * + * { margin-inline-start: 10px; }
+.no-gap .toast > * + * { margin-inline-start: 12px; }
+.no-gap .day > * + * { margin-inline-start: 12px; }
+.no-gap .meal > * + * { margin-inline-start: 8px; }
+.no-gap .qty-row > * + * { margin-inline-start: 12px; }
+.no-gap .steps > * + * { margin-inline-start: 6px; }
+/* Wrapping rows: half the space around each, and pulled back at the edges. */
+.no-gap .chips { margin: -3px; }
+.no-gap .chips > * { margin: 3px; }
+.no-gap .dish-grid { margin: -4px; }
+.no-gap .dish-grid > * { margin: 4px; flex-basis: calc(50% - 8px); }
+.no-gap .stack[class*="gap-"] > .chips { margin-bottom: -3px; margin-left: -3px; margin-right: -3px; }
+.no-gap .stack.gap-2 > * + .chips { margin-top: 5px; }
+.no-gap .inline.gap-2 > .chips { margin: -3px; }
+.no-gap .card > * + .chips { margin-top: 5px; }

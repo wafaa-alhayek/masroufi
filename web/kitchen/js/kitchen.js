@@ -186,7 +186,7 @@ function buySheet(line) {
     </div>
     <div class="stack gap-2 pad pt-4">
       <div class="field-label">الدفع</div>
-      ${chips("source", [["cash", "نقدًا"], ["jawwalpay", "جوال باي"], ["palpay", "بال باي"], ["bop", "بنك فلسطين"]], source)}
+      ${chips("source", [["cash", "نقدًا"], ["jawwalpay", "جوال باي"], ["palpay", "بال باي"], ["bop", "بنك فلسطين"], ["credit", "على الدفتر"]], source)}
     </div>
     <div class="actions pt-5">
       <button class="btn btn-primary" data-act="confirm-buy"></button>
@@ -212,13 +212,14 @@ function buySheet(line) {
     btn.addEventListener("click", async () => {
       if (!(Number(paid) > 0)) return el.querySelector("#paid").focus();
       const name = shop || el.querySelector("[data-shopname]").value.trim();
+      if (source === "credit" && !name) { el.querySelector("[data-shopname]").focus(); return toast("ناقص اسم صاحب الدفتر"); }
       if (name) remember("shops", [name, ...shops.filter((s) => s !== name)].slice(0, 6));
-      remember("source", source);
+      if (source !== "credit") remember("source", source);
       btn.classList.add("disabled");
       try {
         const out = await api.send("POST", `/api/kitchen/shopping-list/${line.id}/purchase`, {
           key: api.newKey(), paid: Number(paid), source, quantity,
-          vendor_note: name || null, purchased_on: f.today(),
+          vendor_note: name || null, ...(source === "credit" ? { party_name: name } : {}), purchased_on: f.today(),
         });
         if (out.queued) settleLocally(line.id, "purchased");
         closeSheet();
@@ -469,7 +470,7 @@ function drawParcel() {
     <div class="header"><div class="title">طرد غذائي</div><button class="icon-btn" data-go="${parcelReturn}" aria-label="إغلاق">${ICON.close}</button></div>
     <div class="scroll">
       <div class="pad stack gap-2"><div class="field-label">من أي جهة؟</div>${chips("label", labels.map((l) => [l, l]), parcel.label)}</div>
-      <div class="pad pt-5"><div class="banner" style="border-radius:var(--radius-control);padding-inline:14px">
+      <div class="pad pt-5"><div class="banner" style="border-radius:var(--radius-control);padding-left:14px;padding-right:14px">
         <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/></svg>
         <div>${parcel.from === "last_parcel" ? "معبّأ من الطرد السابق. يُعدَّل ما اختلف فقط." : "محتويات طرد معتاد. يُعدَّل ما اختلف فقط."}</div></div></div>
       <div class="pad stack pt-4"><div class="list">${parcel.lines.map((l, i) => `
@@ -556,13 +557,19 @@ async function viewPeople() {
     if (!localStorage.getItem("masroufi.peopleSet")) { people.adults = Math.max(1, people.adults); }
   }
   const eq = people.adults + people.children * (people.child_portion_ratio || 0.6);
-  const row = (key, title, meta, min) => `<div class="qty-row" style="padding-block:14px">
+  const row = (key, title, meta, min) => `<div class="qty-row" style="padding-top:14px;padding-bottom:14px">
       <div class="grow stack"><div class="row-title">${title}</div><div class="row-meta">${meta}</div></div>
       <div class="stepper"><button class="step" data-people="${key}" data-d="-1" aria-label="أقل"${people[key] <= min ? " disabled" : ""}>−</button>
       <div class="value num" style="min-width:48px;font-size:20px">${people[key]}</div>
       <button class="step" data-people="${key}" data-d="1" aria-label="أكثر">+</button></div></div>`;
   startShell(1, `
     <div class="pad stack gap-2 pt-4">
+      <div class="body strong">المصروف لمن؟</div>
+      <div class="seg" role="tablist"><div role="tab" data-act="mode" data-mode="household"${people.mode === "alone" ? "" : ' class="on" aria-selected="true"'}>لبيت</div>
+        <div role="tab" data-act="mode" data-mode="alone"${people.mode === "alone" ? ' class="on" aria-selected="true"' : ""}>لي وحدي</div></div>
+      ${people.mode === "alone" ? '<div class="body muted pt-4">تُحسب الكميات لشخص واحد، ولا يظهر شيء عن بيت أو أفراد.</div>' : ""}
+    </div>
+    ${people.mode === "alone" ? "" : `<div class="pad stack gap-2 pt-6">
       <div class="heading">كم شخصًا يأكل في البيت؟</div>
       <div class="body muted">لتُحسب الكميات على قدر الأسرة، فلا يُشترى أكثر من الحاجة.</div>
     </div>
@@ -570,14 +577,14 @@ async function viewPeople() {
       ${row("adults", "بالغون", "ومعهم اليافعون، فهم يأكلون مثل البالغين", 1)}
       ${row("children", "أطفال", "دون 12 سنة تقريبًا", 0)}
     </div></div>
-    <div class="pad pt-4"><div class="meta">تُحسب الكميات على قدر <span class="strong num">${Number(eq.toFixed(1))}</span> من البالغين تقريبًا.</div></div>`,
+    <div class="pad pt-4"><div class="meta">تُحسب الكميات على قدر <span class="strong num">${Number(eq.toFixed(1))}</span> من البالغين تقريبًا.</div></div>`}`,
     `<button class="btn btn-primary" data-act="save-people">متابعة</button>`);
 }
 
 async function savePeople(btn) {
   btn.classList.add("disabled");
   try {
-    await api.send("PATCH", "/api/kitchen/household", { adults: people.adults, children: people.children });
+    await api.send("PATCH", "/api/kitchen/household", people.mode === "alone" ? { mode: "alone" } : { mode: "household", adults: people.adults, children: people.children });
     localStorage.setItem("masroufi.peopleSet", "1");
     location.hash = "#/start/parcel";
   } catch (err) {
@@ -722,6 +729,7 @@ startApp({
     stock: (a) => stockSheet(Number(a.dataset.stock)),
     "save-parcel": (a) => saveParcel(a),
     "save-people": (a) => savePeople(a),
+    mode: (a) => { people.mode = a.dataset.mode; viewPeople(); },
     "start-parcel": () => { parcelReturn = "#/start/meals"; location.hash = "#/kitchen/parcel"; },
     "start-build": (a) => buildFromStart(a),
     "finish-start": () => finishStart(),

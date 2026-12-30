@@ -8,6 +8,17 @@ import * as f from "./fmt.js";
 
 export const root = document.getElementById("app");
 
+// Old WebViews (before Chrome 84) ignore `gap` in flex rows and columns, and
+// @supports says they know it, so it is measured. See css/compat.css.
+(() => {
+  const box = document.createElement("div");
+  box.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute";
+  box.innerHTML = "<i></i><i></i>";
+  document.body.appendChild(box);
+  if (box.scrollHeight !== 1) document.documentElement.classList.add("no-gap");
+  box.remove();
+})();
+
 // ---------------------------------------------------------------- helpers --
 
 export const ICON = {
@@ -65,6 +76,9 @@ export function failed(err, tab) {
 export function placeToast(el) {
   if (!el) return;
   if (!el.isConnected) root.appendChild(el);
+  // Room to scroll the last control out from under it.
+  const scroll = root.querySelector(".scroll");
+  if (scroll) scroll.style.paddingBottom = "88px";
   const bars = [...root.querySelectorAll(".scroll ~ .actions, .tabbar")];
   if (!bars.length) { el.style.bottom = ""; return; }
   const top = Math.min(...bars.map((b) => b.getBoundingClientRect().top));
@@ -94,6 +108,7 @@ export function toast(text, undo) {
 // A bottom sheet. `mount` wires its controls; tapping the scrim closes it.
 export function sheet(html, mount) {
   closeSheet();
+  document.querySelector(".toast")?.remove(); // it would cover the form
   const scrim = document.createElement("div");
   scrim.className = "scrim";
   scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="stack" style="padding:10px 20px 0"><div class="grabber"></div></div>${html}</div>`;
@@ -178,7 +193,7 @@ export function startApp(options) {
     if (a.dataset.act === "reload") return render();
     app.acts?.[a.dataset.act]?.(a, e);
   });
-  window.addEventListener("hashchange", () => { closeSheet(); render(); });
+  window.addEventListener("hashchange", () => { api.newScreen(); closeSheet(); render(); });
   window.addEventListener("online", async () => { await api.flush(); render(); });
   window.addEventListener("offline", () => render());
   api.onQueueChange(() => {

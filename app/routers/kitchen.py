@@ -18,6 +18,9 @@ from app.models import (
     Household,
     HouseholdMode,
     Item,
+    LedgerEntry,
+    LedgerKind,
+    PartyKind,
     ItemRole,
     LineState,
     MealSlot,
@@ -35,6 +38,7 @@ from app.kitchen.fuel import GasEstimate
 from app.weather import DayTemperature, TemperatureSource
 from app.idempotency import remember, replay
 from app.redact import normalise
+from app.services import ledger
 from app.services import pantry as pantry_service
 from app.services import prices
 from app.services import shopping
@@ -190,6 +194,9 @@ class PurchaseIn(BaseModel):
     purchased_on: date | None = None
     quantity: float | None = Field(
         default=None, gt=0, description="If you bought a different amount than listed."
+    )
+    party_name: str | None = Field(
+        default=None, max_length=40, description="With `source: credit` («على الدفتر»): whose tab."
     )
 
 
@@ -682,6 +689,10 @@ def confirm_purchase(
     provider = source_service.by_slug(session, body.source)
     if provider is None:
         raise HTTPException(422, f"Unknown source {body.source!r}.")
+    on_tab = body.source == "credit"
+    tab_name = (body.party_name or body.vendor_note or "").strip()
+    if on_tab and not tab_name:
+        raise HTTPException(422, "Goods on the tab need whose tab: party_name.")
 
     quantity = body.quantity or line.quantity
     booked_on = body.purchased_on or line.buy_on or line.week_start
@@ -702,6 +713,14 @@ def confirm_purchase(
     )
     session.add(transaction)
     session.flush()
+    if on_tab:
+        # Spending today, and owed to the shop: the same rule as a tab purchase
+        # entered in the money app, in the same write.
+        party = ledger.find_or_add_party(session, tab_name, PartyKind.SHOP)
+        session.add(LedgerEntry(
+            party_id=party.id, kind=LedgerKind.BORROW, amount=abs(body.paid), currency=body.currency,
+            on=booked_on, note=note, transaction_id=transaction.id,
+        ))
 
     line.state = LineState.PURCHASED
     line.paid = abs(body.paid)

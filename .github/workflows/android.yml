@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: for f in $(find web -name "*.js"); do npx -y acorn@8.14.0 --ecma2020 --module --silent "$f" || exit 1; done
+      - run: for f in $(find web -name "*.js" -not -path "web/vendor/*"); do npx -y acorn@8.14.0 --ecma2020 --module --silent "$f" || exit 1; done
 
   pydantic-core:
     runs-on: ubuntu-latest
@@ -66,7 +66,16 @@ jobs:
           gradle-version: "8.7"
       - name: build
         working-directory: android
-        run: gradle assembleDebug --stacktrace
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/masroufi.jks"
+            export KEYSTORE_FILE="$RUNNER_TEMP/masroufi.jks"
+          fi
+          gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: masroufi-debug-apk
@@ -107,8 +116,11 @@ jobs:
             ls -l screen.png link.png && adb logcat -d > logcat.txt
             grep -q "hubtest" link.xml && grep -q "35.5" link.xml || { cat link.xml; exit 1; }
             grep -E "python|chromium" logcat.txt | tail -60
+            adb logcat -c && for i in 1 2 3 4 5 6; do adb shell input keyevent 4; sleep 1; done; adb shell am start -n ps.masroufi/.MainActivity && sleep 20 && adb exec-out screencap -p > again.png; adb logcat -d > again.txt
+            grep -E "Force finishing|has died|masroufi *:" again.txt; adb shell dumpsys activity activities | grep -E "mResumedActivity.*ps.masroufi" || { echo "It did not open again after Back."; exit 1; }
+            ! grep -A3 "FATAL EXCEPTION" again.txt | grep "Process: ps.masroufi"
             test -s started.txt || { echo "The backend never started."; exit 1; }
-            ! grep -E " (chromium|python\.std(out|err)|AndroidRuntime) *:" logcat.txt | grep "Uncaught"
+            ! grep -E " (chromium|python\.std(out|err)) *:" logcat.txt | grep "Uncaught" && ! grep -A3 "FATAL EXCEPTION" logcat.txt | grep "Process: ps.masroufi"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -116,5 +128,7 @@ jobs:
           path: |
             screen.png
             link.png
+            again.png
+            again.txt
             link.xml
             logcat.txt

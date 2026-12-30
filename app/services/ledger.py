@@ -11,7 +11,7 @@ from datetime import date
 
 from sqlmodel import Session, select
 
-from app.models import Currency, LedgerEntry, LedgerKind, Party, PartyKind
+from app.models import Currency, LedgerEntry, LedgerKind, Party, PartyKind, Transaction
 
 SIGN = {
     LedgerKind.LEND: 1,
@@ -36,13 +36,18 @@ def find_or_add_party(session: Session, name: str, kind: PartyKind | None) -> Pa
 
 
 def entries(session: Session, party_id: int) -> list[LedgerEntry]:
-    return list(
-        session.exec(
-            select(LedgerEntry)
-            .where(LedgerEntry.party_id == party_id)
-            .order_by(LedgerEntry.on, LedgerEntry.id)
-        )
+    """A party's entries, oldest first.
+
+    A purchase on the tab that was excluded («ما بتنحسب») owes nothing: a
+    kitchen purchase cannot be deleted, so excluding it is how one is undone.
+    """
+    rows = session.exec(
+        select(LedgerEntry, Transaction.excluded)
+        .join(Transaction, Transaction.id == LedgerEntry.transaction_id, isouter=True)
+        .where(LedgerEntry.party_id == party_id)
+        .order_by(LedgerEntry.on, LedgerEntry.id)
     )
+    return [e for e, excluded in rows if not (excluded and e.kind is LedgerKind.BORROW)]
 
 
 @dataclass

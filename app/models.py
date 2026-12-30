@@ -64,6 +64,21 @@ class Scope(str, Enum):
     PERSONAL = "personal"
 
 
+class Goal(str, Enum):
+    """What the user wants from the app: save, see where it goes, or cut costs."""
+
+    SAVE = "save"
+    WHERE = "where"
+    CUT = "cut"
+
+
+class CardFeedback(SQLModel, table=True):
+    """What the household told one kind of dashboard card, from -3 to 3."""
+
+    kind: str = Field(primary_key=True, max_length=40)
+    score: int = 0
+
+
 class Household(SQLModel, table=True):
     """Who eats, so quantities can be scaled to them.
 
@@ -86,6 +101,8 @@ class Household(SQLModel, table=True):
         description="A child's share of an adult portion. Adjustable, because a "
         "teenager eats like an adult.",
     )
+    goal: Goal | None = Field(default=None, description="Asked once, after about ten transactions.")
+    goal_skipped: bool = Field(default=False, description="«مش هلأ»: do not ask again.")
 
     @property
     def adult_equivalents(self) -> float:

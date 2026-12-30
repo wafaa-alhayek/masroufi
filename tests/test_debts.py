@@ -146,3 +146,19 @@ def test_rename_a_party(client):
 def test_debts_travel_in_the_bundle(client):
     bundle = client.get("/api/bootstrap").json()
     assert bundle["debts"]["parties"] and "we_owe" in bundle["debts"]
+
+
+def test_a_kitchen_purchase_can_go_on_the_tab(client):
+    dish = client.get("/api/kitchen/dishes").json()[0]["id"]
+    client.post("/api/kitchen/plan", json={"plan_date": "2031-08-04", "slot": "lunch", "dish_id": dish})
+    client.post("/api/kitchen/shopping-list", params={"week_start": "2031-08-02"})
+    lst = client.get("/api/kitchen/shopping-list", params={"week_start": "2031-08-02"}).json()
+    line = ([x for day in lst["daily"].values() for x in day] + lst["weekly"])[0]
+    path = f"/api/kitchen/shopping-list/{line['id']}/purchase"
+    assert client.post(path, json={"paid": 12, "source": "credit"}).status_code == 422, "whose tab?"
+    body = {"paid": 12, "source": "credit", "party_name": "خضار الحارة", "purchased_on": "2031-08-04", "key": "k-tab"}
+    out = client.post(path, json=body).json()
+    assert client.post(path, json=body).json() == out, "a replay owes nothing twice"
+    assert _party(client, "خضار الحارة")["balance"] == {"ILS": -12}
+    client.patch(f"/api/transactions/{out['transaction_id']}", json={"excluded": True})
+    assert _party(client, "خضار الحارة")["balance"] == {}, "not counted, so nothing is owed"

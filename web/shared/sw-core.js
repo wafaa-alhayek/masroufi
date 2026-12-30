@@ -4,7 +4,7 @@
 // once still opens with no connection. Writes are never cached here: the
 // app's own queue (js/api.js) keeps them until they can be sent.
 // The API copies are shared: both apps read the same household.
-const SHELL = `masroufi-${APP}-shell-v1`;
+const SHELL = `masroufi-${APP}-shell-v2`;
 const DATA = "masroufi-data-v1";
 
 self.addEventListener("install", (e) => {

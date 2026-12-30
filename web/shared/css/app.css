@@ -5,7 +5,7 @@ body { justify-content: center; background: var(--color-surface); min-height: 10
 .screen { width: 100%; max-width: 480px; height: 100dvh; }
 .scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 16px; }
 .scroll > :first-child { padding-top: 16px; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 [data-go], [data-act] { cursor: pointer; }
 .btn:active, .chip:active, .choice:active, .row:active, .tab:active { opacity: .7; }
@@ -38,3 +38,12 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: i
 .dish-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .dish-grid .choice { flex: 1 1 calc(50% - 4px); min-height: 64px; }
 .step[disabled] { opacity: .35; cursor: default; }
+
+/* Budgets: the tick is where an even pace would be by today. */
+.meter.marked { position: relative; }
+.meter.marked > b { position: absolute; inset-block: 0; width: 2px; background: var(--color-ink-2); }
+.offscreen { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+label:focus-within { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+label.field-label:focus-within { outline: 0; }
+.field textarea { border: 0; outline: 0; background: transparent; width: 100%; height: 100%; resize: none; font-size: 16px; line-height: 24px; }
+.actions .btn-quiet { text-align: center; }

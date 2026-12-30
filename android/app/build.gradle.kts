@@ -14,9 +14,25 @@ android {
         applicationId = "ps.masroufi"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1-trial"
+        // CI passes its run number, so each build installs over the last one.
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = "0.2.${System.getenv("VERSION_CODE") ?: "dev"}"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    // Android installs an update only when it is signed with the same key as
+    // the app already there; with another key the old app, and the household's
+    // data in it, has to be removed first. So the key is kept (README, «The
+    // APK»). Without one, a throwaway debug key is used.
+    val keystore = System.getenv("KEYSTORE_FILE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.create("kept") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "masroufi"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("kept")
     }
 
     compileOptions {

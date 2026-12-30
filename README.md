@@ -208,8 +208,10 @@ whoever maintains them next should be able to change a word in a text editor:
 styles, the API client and offline queue, the screen frame, toasts, sheets and
 the router). What works so far:
 
-- **Home** («مصروفي»): this week's grocery spending, this month's spending and
-  how much still needs a category, how long the cupboard lasts, what to use soon.
+- **Home** («مصروفي»): what the month has cost, open questions, the budgets that
+  need looking at, «لكم هذا الشهر» (at most two cards, see
+  [The goal and the two cards](#the-goal-and-the-two-cards)), then the kitchen:
+  the week's groceries, how long the cupboard lasts, what to use soon.
 - **Expenses** («مصروفي»): a month at a time, with the total, the four biggest
   categories and every expense by day. Expenses the app could not place are
   counted, and can be shown on their own; giving one a category teaches the
@@ -223,6 +225,22 @@ the router). What works so far:
   today, and owed to that shop in «الدفتر». Money in (a transfer, a wage) is the
   other half of the same screen. Saved offline, it shows in the list as
   waiting, and «تراجع» takes it back out of the queue before it is sent.
+- **Whose it was.** «لمن؟» on a new or recorded expense: the house, «لي», or a
+  person, with free details («للجامعة»). «أخرى» can carry its own name. The month
+  switches between «الكل», «البيت» and «لي». Someone who answered «لي وحدي» at
+  first run sees none of this.
+- **Budgets**: a category, an amount and a period from any day. The bar shows
+  what is spent, and a thin mark where an even pace would be.
+- **The tab** («الدفتر»): what is owed each way, each shop's or person's history
+  with the balance after every entry, borrowing, repaying, lending, collecting,
+  promised dates, and a WhatsApp reminder the person sends themselves.
+- **Questions**: one at a time, the answer that settles most first.
+- **A receipt photo**, read on the phone (`web/vendor/ocr`, Arabic and English);
+  the photo is never stored or sent. Its lines go through
+  [Reading receipts](#reading-receipts), then it is recorded as one expense. A
+  screenshot of one wallet payment, or a pasted wallet message, fills in a new
+  expense instead. Nothing read this way is saved before it is checked.
+- **Settings**: household or alone, the family's names, the goal.
 - **An expense from another app.** In the Android app, a link such as
   `masroufi://add?amount=35.5&note=حليب&category=groceries&on=2031-03-05` opens
   that screen filled in (in a browser, `/app/money/#/add?…` does the same).
@@ -257,8 +275,39 @@ the connection returns. It carries a `key` made at the moment of the tap, so a
 write sent twice is recorded once.
 
 The screens follow the designs in the separate design folder (`masroufi-design`);
-`web/shared/css/tokens.css` and `components.css` are copied from it. Debts, receipts and
-the money app's own setup are designed but not connected yet.
+`web/shared/css/tokens.css` and `components.css` are copied from it. The font is
+in `web/shared/fonts`, so it shows with no internet.
+
+### The APK
+
+`.github/workflows/android.yml` builds «مصروفي» as one Android app with the
+backend inside it, opens it on an emulator, and keeps the APK as a download on
+the run. Everything stays on the phone; Android's own backup (to the person's
+Google account, if they have it on) covers the database and nothing else.
+
+**The signing key must be kept.** Android updates an app only when the new APK is
+signed with the same key; with another key the old app, *and its data*, has to
+be removed first. The build uses the repository secrets `APK_KEYSTORE_BASE64`
+and `APK_KEYSTORE_PASSWORD`, and falls back to a throwaway key without them.
+
+### The goal and the two cards
+
+| | |
+|---|---|
+| `GET /api/dashboard` | `state` (`learning`, `ask_goal`, `ready`), progress towards ten transactions, and at most two cards as `kind` + `params`. |
+| `PUT /api/dashboard/goal` | `save`, `where`, `cut`, or `null` for «ليس الآن», which is not asked again. |
+| `POST /api/dashboard/feedback` | «مفيد» or «لا يهمّ» on a kind of card. |
+
+What is shown depends on the goal, on how much the numbers have to say, and on
+what this household told each card. A promised debt date outranks all of it. The
+ranking is arithmetic on the phone, not a model: an APK cannot hold an API key
+safely, and this way it works with no internet. A model could later order the
+same cards; it could never add one or word one.
+
+Advice (`cut_idea`, `small_often`) looks only at transport, communication,
+clothing, fees and «أخرى», and skips rides whose details name school, work or
+treatment. Food, water, gas, power, medicine, rent, school and charity are never
+advised on, whatever they cost.
 
 ## API
 
@@ -495,7 +544,8 @@ goes in front of the same parser.
   - **B2.** A receipt matched to the statement or wallet line that pays for it,
     asked in `/api/questions` when unsure.
   - **B3.** Wallet history screenshots (JawwalPay, PalPay) read into transactions.
-  - **B4.** The phone side: on-device OCR and the capture queue, in the client.
+  - **B4 — done, but for real receipts.** On-device OCR in the client. Tried on
+    rendered receipts only; crumpled thermal paper is the real test.
 - **C.** HDX price ingest to compare against; forecast next month from the
   confirmed patterns; savings suggestions ranked by `reducibility` and by the gap
   between what the household paid and the going rate.
@@ -1049,13 +1099,14 @@ import jawwalpay  TOP UP                +200   -> linked, excluded from spending
   it; nothing writes `source="ai"` yet. Until then, a dish outside the seeded
   twelve has to be added by hand.
 
-- **Only CSV import exists.** JawwalPay and PalPay may have no export at all,
-  only in-app history — which makes screenshot capture the primary ingestion path
-  for them, not a fallback. Not built yet.
+- **Wallet history is read one payment at a time.** JawwalPay and PalPay may have
+  no export at all. A pasted message or a screenshot of one payment fills in an
+  expense; a screenshot of a whole history (B3) is not read yet. The message
+  reader was written without real messages to check it against.
 - **A receipt is not yet matched to the payment for it.** Receipts are read and
   priced ([Reading receipts](#reading-receipts)), but the statement or wallet line
-  that paid for one is not linked to it, and a cash receipt does not become a
-  transaction. That is B2.
+  that paid for one is not linked to it, so recording a receipt whose card payment
+  is later imported counts it twice until one is left out. That is B2.
 - **No real receipt has been read yet.** The parser was written against
   synthetic OCR output. The first real receipts, redacted, will show what it
   misses; handwritten ones, common at small shops, will defeat any OCR.
@@ -1084,10 +1135,6 @@ import jawwalpay  TOP UP                +200   -> linked, excluded from spending
 - **Receipt lines are matched to items, not products.** The 2,605 researched
   products (brand and pack size) are still not loaded, so «تونة الشمس 160غ» is
   tuna at 160 g, not that brand.
-- **No expenses UI exists, and the tab bar in the mockups was wrong.** The gas
-  screen was filed under expenses because a fourth tab was needed, not because
-  it belongs there. The import / review / vendor / summary half of the app has
-  no screens at all.
 - **No auth.** Do not deploy as-is.
 
 ## License

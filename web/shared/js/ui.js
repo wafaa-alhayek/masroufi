@@ -8,6 +8,17 @@ import * as f from "./fmt.js";
 
 export const root = document.getElementById("app");
 
+// Old WebViews (before Chrome 84) ignore `gap` in flex rows and columns, and
+// @supports says they know it, so it is measured. See css/compat.css.
+(() => {
+  const box = document.createElement("div");
+  box.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute";
+  box.innerHTML = "<i></i><i></i>";
+  document.body.appendChild(box);
+  if (box.scrollHeight !== 1) document.documentElement.classList.add("no-gap");
+  box.remove();
+})();
+
 // ---------------------------------------------------------------- helpers --
 
 export const ICON = {

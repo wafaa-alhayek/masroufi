@@ -470,7 +470,7 @@ function drawParcel() {
     <div class="header"><div class="title">طرد غذائي</div><button class="icon-btn" data-go="${parcelReturn}" aria-label="إغلاق">${ICON.close}</button></div>
     <div class="scroll">
       <div class="pad stack gap-2"><div class="field-label">من أي جهة؟</div>${chips("label", labels.map((l) => [l, l]), parcel.label)}</div>
-      <div class="pad pt-5"><div class="banner" style="border-radius:var(--radius-control);padding-inline:14px">
+      <div class="pad pt-5"><div class="banner" style="border-radius:var(--radius-control);padding-left:14px;padding-right:14px">
         <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/></svg>
         <div>${parcel.from === "last_parcel" ? "معبّأ من الطرد السابق. يُعدَّل ما اختلف فقط." : "محتويات طرد معتاد. يُعدَّل ما اختلف فقط."}</div></div></div>
       <div class="pad stack pt-4"><div class="list">${parcel.lines.map((l, i) => `
@@ -557,7 +557,7 @@ async function viewPeople() {
     if (!localStorage.getItem("masroufi.peopleSet")) { people.adults = Math.max(1, people.adults); }
   }
   const eq = people.adults + people.children * (people.child_portion_ratio || 0.6);
-  const row = (key, title, meta, min) => `<div class="qty-row" style="padding-block:14px">
+  const row = (key, title, meta, min) => `<div class="qty-row" style="padding-top:14px;padding-bottom:14px">
       <div class="grow stack"><div class="row-title">${title}</div><div class="row-meta">${meta}</div></div>
       <div class="stepper"><button class="step" data-people="${key}" data-d="-1" aria-label="أقل"${people[key] <= min ? " disabled" : ""}>−</button>
       <div class="value num" style="min-width:48px;font-size:20px">${people[key]}</div>

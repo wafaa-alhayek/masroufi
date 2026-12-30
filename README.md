@@ -277,6 +277,9 @@ write sent twice is recorded once.
 The screens follow the designs in the separate design folder (`masroufi-design`);
 `web/shared/css/tokens.css` and `components.css` are copied from it. The font is
 in `web/shared/fonts`, so it shows with no internet.
+`web/shared/css/compat.css` says the newer spacing rules the older way, for
+WebViews that were never updated (checked on Chrome 83, what an Android 11
+phone starts with). Look at a new screen there too: it fails silently.
 
 ### The APK
 

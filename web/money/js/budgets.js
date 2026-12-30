@@ -23,7 +23,7 @@ export function budgetCard(b) {
   return `<button class="card" data-act="budget" data-id="${b.id}" style="width:100%;text-align:start">
     <div class="inline between"><div class="label">${f.esc(CAT[b.category] || b.category)}<span class="unit">${scopeName(b.scope)}</span></div>
       <div class="meta num">${cash(b.spent, b.currency)} من ${cash(b.amount, b.currency)}</div></div>
-    <div class="meter marked"><i class="${tone}" style="width:${pct}%"></i><b style="inset-inline-start:${mark}%"></b></div>
+    <div class="meter marked"><i class="${tone}" style="width:${pct}%"></i><b style="right:${mark}%"></b></div>
     <div class="meta">${words}</div>
     <div class="meta">${periodName(b)} · ${b.days_left === 1 ? "ينتهي اليوم" : `باقي ${f.daysWord(b.days_left)}`}</div></button>`;
 }

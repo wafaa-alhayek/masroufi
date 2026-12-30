@@ -320,7 +320,7 @@ onFill(fillFrom);
 function messageSheet() {
   let text = "";
   sheet(`<div class="stack gap-2 pad pt-4"><label class="field-label" for="m-text">رسالة المحفظة أو البنك</label>
-    <div class="field" style="height:120px;padding-block:12px"><textarea id="m-text" placeholder="لصق الرسالة هنا"></textarea></div>
+    <div class="field" style="height:120px;padding-top:12px;padding-bottom:12px"><textarea id="m-text" placeholder="لصق الرسالة هنا"></textarea></div>
     <div class="meta">تُقرأ على الهاتف، وتُعبّأ منها الشاشة للمراجعة قبل الحفظ.</div></div>
     <div class="actions pt-5"><button class="btn btn-secondary" data-read>تعبئة من الرسالة</button></div>`, (el) => {
     el.querySelector("#m-text").addEventListener("input", (e) => { text = e.target.value; });
